@@ -7,6 +7,7 @@ export const USER_MESSAGE_SELECTOR = `${AUTHOR_USER_SELECTOR}, ${USER_BUBBLE_SEL
 const TURN_SELECTOR = '[data-turn-id], [data-turn-key], [data-testid^="conversation-turn-"], article';
 const EXCLUDED = 'template, [hidden], [aria-hidden="true"], [inert], nav, aside, [data-sidebar], #stage-sidebar, #stage-slideover-sidebar, [data-cge-question-navigation]';
 const SCOPES = '[data-conversation-id], [data-testid="conversation-turns"], [data-testid="conversation"], #thread';
+export const MESSAGE_EDITOR_SELECTOR = 'textarea, [contenteditable="true"]';
 
 export function conversationId(path: string): string | null {
   // Root/new-chat pages stay idle until ChatGPT assigns a conversation URL.
@@ -81,6 +82,7 @@ export function isCurrentQuestion(question: Question, root: HTMLElement): boolea
     || !isRendered(question.message, root) || !isUserMessage(question.message, root)) return false;
   const turn = question.message.closest<HTMLElement>(TURN_SELECTOR);
   if ((turn && root.contains(turn) ? turn : question.message) !== question.target) return false;
+  if (question.target.querySelector(MESSAGE_EDITOR_SELECTOR)) return false;
   if (question.key.startsWith('message:') && question.key !== `message:${messageStamp(question.message, root)}`) return false;
   return questionPreview(question.message).searchText === question.searchText;
 }
@@ -117,6 +119,7 @@ export function createQuestionDiscovery() {
       seen.add(key);
       const turn = message.closest<HTMLElement>(TURN_SELECTOR);
       const target = turn && scope.root.contains(turn) ? turn : message;
+      if (target.querySelector(MESSAGE_EDITOR_SELECTOR)) continue;
       questions.push({ key, identityKeys: messageIdentityKeys(message, scope.root), message, target, order: questions.length + 1, ...questionPreview(message) });
     }
     return questions;

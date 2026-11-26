@@ -75,7 +75,20 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     const boundary = options.boundaryMs ?? 800;
     let waitingFor: IndexedQuestion | undefined;
     let readyFrame: number | undefined;
-    const allowed = (restoring = false) => valid() && (restoring ? job.restore : !job.cancelled);
+    const allowed = (restoring = false) => {
+      if (!restoring && requested) {
+        const current = options.entry(requested.key);
+        if (!current || !sameQuestionSnapshot(current, requested)) {
+          identityChanged = true;
+          // Stop correcting a destination that changes after it was verified.
+          // A cold probe that only discovers an older edit still returns to the
+          // starting reading position instead of leaving the page at that probe.
+          if (sightings > 0) job.restore = false;
+          return false;
+        }
+      }
+      return valid() && (restoring ? job.restore : !job.cancelled);
+    };
     const signature = () => `${view.height()}:${options.mounted().map((question) => question.key).join('\n')}`;
     // Wake early only for this exact target. Unrelated/assistant mutations must
     // not accelerate traversal past a window that has not finished mounting.
@@ -278,7 +291,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       if (running === job) running = null;
       if (valid()) {
         const failure = failedIdentityChanged ? '定位失败：该标识对应的预览已变化' : '定位失败：未找到可验证的原消息';
-        const returned = restoredExactly ? '，已恢复阅读位置' : '，已返回原位置附近';
+        const returned = !job.restore ? '' : restoredExactly ? '，已恢复阅读位置' : '，已返回原位置附近';
         const ending = job.cancelled ? '已停止' : kind === 'seek' ? success ? '已定位历史问题' : failure + returned : limited ? '已达扫描上限，可稍后继续扫描' : success ? '本轮扫描结束' : '扫描未完成';
         const restoreText = job.restore && kind === 'scan' ? restoredExactly ? ' · 已恢复阅读位置' : ' · 已返回原位置附近' : '';
         const diagnostic = kind === 'seek' && !success && !job.cancelled ? seekDiagnostic : '';

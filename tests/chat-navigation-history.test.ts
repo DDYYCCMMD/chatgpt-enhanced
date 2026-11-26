@@ -469,3 +469,30 @@ test('two conflicting message IDs cannot be merged by a shared turn alias or dup
   assert.deepEqual(s.resolved, []);
   assert.match(s.states.at(-1)!.text, /定位失败/);
 });
+
+test('editing a stable turn replaces its old message ID in place and rejects late backup resurrection', async (t) => {
+  const s = setup(t);
+  s.model.forEach((item, i) => { item.messageId = `message-${i}`; });
+  s.render(); s.refresh(); await s.history.scan();
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  s.model[2]!.messageId = 'edited-message'; s.model[2]!.text = 'Edited question';
+  s.scrollArea.scrollTop = 1200; s.render(); s.refresh();
+  assert.equal(s.index.get('message:id:message-2'), undefined);
+  assert.equal(s.index.merge([])[2]!.key, 'message:id:edited-message');
+  assert.equal(s.index.size, 5);
+  s.index.restore(saved);
+  assert.equal(s.index.get('message:id:message-2'), undefined);
+  assert.equal(s.index.merge([])[2]!.key, 'message:id:edited-message');
+});
+
+test('editing a requested snapshot stops an active seek without restoring an obsolete branch position', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, stabilityMs: 60 });
+  await s.history.scan();
+  const pending = s.history.seek('message:turn-key:m0');
+  s.model[0]!.text = 'Edited during alignment'; s.render(); s.refresh();
+  const moves = s.moves.length;
+  await pending;
+  assert.equal(s.history.busy, false);
+  assert.equal(s.moves.length, moves, 'an obsolete seek must not pull back to its old reading position');
+  assert.match(s.states.at(-1)!.text, /变化|编辑/);
+});

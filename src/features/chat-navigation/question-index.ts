@@ -1,6 +1,6 @@
 import type { IndexedQuestion, Question } from './types.ts';
 import { scrollRoot } from './scroll.ts';
-import { sameQuestionSnapshot } from './identity.ts';
+import { questionTurnKeys, sameQuestionSnapshot } from './identity.ts';
 
 // Page-memory summaries only: never retain detached DOM in the history index.
 export function createQuestionIndex(window: Window, limit = 2000) {
@@ -8,6 +8,18 @@ export function createQuestionIndex(window: Window, limit = 2000) {
   let order: string[] = [];
   let previousWindow: string[] = [];
   let previousTop = 0;
+  const retired = new Set<string>();
+  function retire(key: string): void {
+    retired.add(key);
+    if (retired.size > limit) retired.delete(retired.values().next().value!);
+  }
+  function replace(key: string, replacement: string): boolean {
+    if (key === replacement || !entries.delete(key)) return false;
+    retire(key);
+    order = [...new Set(order.map((item) => item === key ? replacement : item))];
+    previousWindow = [...new Set(previousWindow.map((item) => item === key ? replacement : item))];
+    return true;
+  }
   const ordered = () => order.flatMap((key, index) => {
     const entry = entries.get(key); if (!entry) return [];
     entry.order = index + 1; return [entry];
@@ -17,6 +29,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const liveOrder = order;
       const restored: string[] = [];
       for (const entry of saved) {
+        if (retired.has(entry.key)) continue;
         const known = entries.get(entry.key) ?? [...entries.values()].find((known) => sameQuestionSnapshot(known, entry));
         if (known) { if (!restored.includes(known.key)) restored.push(known.key); continue; }
         if (entries.size >= limit) continue;
@@ -41,11 +54,25 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const container = scrollRoot(mounted[0]!.target, window);
       const top = container?.scrollTop ?? window.scrollY;
       const windowKeys: string[] = [];
+      const mountedKeys = new Set(mounted.map((question) => question.key));
+      const turnEntries = new Map<string, IndexedQuestion[]>();
+      for (const entry of entries.values()) {
+        for (const turn of questionTurnKeys(entry)) {
+          const group = turnEntries.get(turn) ?? [];
+          group.push(entry); turnEntries.set(turn, group);
+        }
+      }
       for (const question of mounted) {
-        if (!entries.has(question.key) && entries.size >= limit) continue;
         const box = question.message.getBoundingClientRect();
         // Inactive cached panes have no geometry; never replace usable hints with 0.
         if (!box.width) continue;
+        const candidates = new Set(questionTurnKeys(question).flatMap((turn) => turnEntries.get(turn) ?? []));
+        const replaced = [...candidates].filter((entry) => entries.get(entry.key) === entry && entry.key !== question.key
+          && !sameQuestionSnapshot(entry, question)
+          && !mountedKeys.has(entry.key));
+        if (replaced.length === 1) replace(replaced[0]!.key, question.key);
+        if (!entries.has(question.key) && entries.size >= limit) continue;
+        retired.delete(question.key); // A deliberate return to an older live branch is allowed.
         const position = box.top - (container?.getBoundingClientRect().top ?? 0) + top;
         const { key, preview, tooltip, searchText, order: ordinal } = question;
         for (const alias of question.identityKeys ?? []) {
@@ -83,9 +110,23 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const matches = [...entries.values()].filter((entry) => entry.identityKeys?.includes(key));
       return matches.length === 1 ? matches[0] : undefined;
     },
-    remove(key: string): boolean { order = order.filter((item) => item !== key); return entries.delete(key); },
+    replace,
+    truncateAfter(key: string): void {
+      const at = order.indexOf(key);
+      if (at < 0) return;
+      for (const stale of order.slice(at + 1)) { entries.delete(stale); retire(stale); }
+      order = order.slice(0, at + 1);
+      previousWindow = previousWindow.filter((item) => entries.has(item));
+    },
+    remove(key: string): boolean {
+      order = order.filter((item) => item !== key);
+      previousWindow = previousWindow.filter((item) => item !== key);
+      const removed = entries.delete(key);
+      if (removed) retire(key);
+      return removed;
+    },
     get size() { return entries.size; },
     get full() { return entries.size >= limit; },
-    clear(): void { entries.clear(); order = []; previousWindow = []; previousTop = 0; },
+    clear(): void { entries.clear(); retired.clear(); order = []; previousWindow = []; previousTop = 0; },
   };
 }
