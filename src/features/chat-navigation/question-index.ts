@@ -1,6 +1,6 @@
 import type { IndexedQuestion, Question } from './types.ts';
 import { scrollRoot } from './scroll.ts';
-import { questionTurnKeys, sameQuestionSnapshot } from './identity.ts';
+import { sameQuestionSnapshot, sameQuestionTurn } from './identity.ts';
 
 // Page-memory summaries only: never retain detached DOM in the history index.
 export function createQuestionIndex(window: Window, limit = 2000) {
@@ -8,6 +8,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
   let order: string[] = [];
   let previousWindow: string[] = [];
   let previousTop = 0;
+  let previousTargets = new WeakMap<HTMLElement, string>();
   const retired = new Set<string>();
   function retire(key: string): void {
     retired.add(key);
@@ -55,22 +56,20 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const top = container?.scrollTop ?? window.scrollY;
       const windowKeys: string[] = [];
       const mountedKeys = new Set(mounted.map((question) => question.key));
-      const turnEntries = new Map<string, IndexedQuestion[]>();
-      for (const entry of entries.values()) {
-        for (const turn of questionTurnKeys(entry)) {
-          const group = turnEntries.get(turn) ?? [];
-          group.push(entry); turnEntries.set(turn, group);
-        }
-      }
+      const nextTargets = new WeakMap<HTMLElement, string>();
       for (const question of mounted) {
         const box = question.message.getBoundingClientRect();
         // Inactive cached panes have no geometry; never replace usable hints with 0.
         if (!box.width) continue;
-        const candidates = new Set(questionTurnKeys(question).flatMap((turn) => turnEntries.get(turn) ?? []));
-        const replaced = [...candidates].filter((entry) => entries.get(entry.key) === entry && entry.key !== question.key
-          && !sameQuestionSnapshot(entry, question)
-          && !mountedKeys.has(entry.key));
-        if (replaced.length === 1) replace(replaced[0]!.key, question.key);
+        // A virtualized history window can reuse turn metadata. Only infer
+        // replacement from an in-place update to the same mounted turn.
+        const previousKey = previousTargets.get(question.target);
+        const previous = previousKey ? entries.get(previousKey) : undefined;
+        if (previous && previous.key !== question.key && !mountedKeys.has(previous.key)
+          && Math.abs(top - previousTop) <= 2 && sameQuestionTurn(previous, question)
+          && !sameQuestionSnapshot(previous, question)) {
+          replace(previous.key, question.key);
+        }
         if (!entries.has(question.key) && entries.size >= limit) continue;
         retired.delete(question.key); // A deliberate return to an older live branch is allowed.
         const position = box.top - (container?.getBoundingClientRect().top ?? 0) + top;
@@ -86,6 +85,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
           positionSample: { height: container?.scrollHeight ?? question.message.ownerDocument.scrollingElement?.scrollHeight ?? 0,
             width: container?.clientWidth || window.innerWidth } });
         windowKeys.push(key);
+        nextTargets.set(question.target, key);
       }
       // Native history loading rebases pixels. Preserve known logical order and
       // merge overlapping DOM windows instead of globally sorting cached offsets.
@@ -103,6 +103,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
         order.splice(insert, 0, key);
       }
       if (windowKeys.length) { previousWindow = windowKeys; previousTop = top; }
+      previousTargets = nextTargets;
       return ordered();
     },
     get: (key: string) => {
@@ -127,6 +128,6 @@ export function createQuestionIndex(window: Window, limit = 2000) {
     },
     get size() { return entries.size; },
     get full() { return entries.size >= limit; },
-    clear(): void { entries.clear(); retired.clear(); order = []; previousWindow = []; previousTop = 0; },
+    clear(): void { entries.clear(); retired.clear(); order = []; previousWindow = []; previousTop = 0; previousTargets = new WeakMap(); },
   };
 }

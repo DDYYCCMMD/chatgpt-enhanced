@@ -470,13 +470,32 @@ test('two conflicting message IDs cannot be merged by a shared turn alias or dup
   assert.match(s.states.at(-1)!.text, /定位失败/);
 });
 
+test('loading old history after restoring the directory retains its tail when virtual rows reuse turn metadata', async (t) => {
+  const s = setup(t);
+  s.model[0]!.id = s.model[4]!.id;
+  s.model[0]!.messageId = 'early-message'; s.model[0]!.text = 'Early question';
+  s.model[4]!.messageId = 'latest-message'; s.model[4]!.text = 'Latest question';
+  s.scrollArea.scrollTop = 2500; s.render(); s.refresh();
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  s.index.clear();
+  s.scrollArea.scrollTop = 0; s.render(); s.refresh();
+  s.index.restore(saved); s.refresh();
+  assert.equal(s.root.querySelector('[data-message-id="latest-message"]'), null);
+  assert.equal(s.index.get('message:id:latest-message')?.preview, 'Latest question');
+  await s.history.seek('message:id:latest-message');
+  assert.deepEqual(s.resolved, ['message:id:latest-message']);
+});
+
 test('editing a stable turn replaces its old message ID in place and rejects late backup resurrection', async (t) => {
   const s = setup(t);
   s.model.forEach((item, i) => { item.messageId = `message-${i}`; });
   s.render(); s.refresh(); await s.history.scan();
   const saved = s.index.merge([]).map((entry) => ({ ...entry }));
-  s.model[2]!.messageId = 'edited-message'; s.model[2]!.text = 'Edited question';
   s.scrollArea.scrollTop = 1200; s.render(); s.refresh();
+  s.model[2]!.messageId = 'edited-message'; s.model[2]!.text = 'Edited question';
+  const message = s.root.querySelector<HTMLElement>('[data-message-id="message-2"]')!;
+  message.dataset.messageId = 'edited-message'; message.textContent = 'Edited question';
+  s.refresh();
   assert.equal(s.index.get('message:id:message-2'), undefined);
   assert.equal(s.index.merge([])[2]!.key, 'message:id:edited-message');
   assert.equal(s.index.size, 5);
