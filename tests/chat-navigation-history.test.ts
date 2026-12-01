@@ -329,6 +329,55 @@ test('stale pixel offsets fall back to overlapping traversal and an exact identi
   assert(s.states.some((state) => state.text.includes('正在加载并定位原消息')));
 });
 
+test('a cold coordinate beyond a newer loaded tail probes the older-history boundary directly', async (t) => {
+  const s = setup(t);
+  await s.history.scan();
+  const original = s.model.map((item) => ({ ...item }));
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  const destination = saved[2]!;
+  destination.position = 40000;
+  s.index.clear(); s.index.restore(saved);
+  s.setScrollHeight(30000);
+  s.model.splice(0, s.model.length, { ...original[4]!, top: 29600 });
+  s.scrollArea.scrollTop = 29300; s.render(); s.refresh();
+  const move = s.scrollArea.scrollTo;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    if (options.top === 0) s.model.splice(0, s.model.length, ...original.map((item, i) => ({ ...item, top: 100 + i * 220 })));
+    move(options);
+  }) as typeof s.scrollArea.scrollTo;
+  const before = s.moves.length;
+  await s.history.seek(destination.key);
+  assert.deepEqual(s.moves.slice(before), [0, 524]);
+  assert.deepEqual(s.resolved, [destination.key]);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
+test('progressively older known windows can finish an exact seek just beyond the normal deadline', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, boundaryMs: 60, maxDurationMs: 400 });
+  await s.history.scan();
+  const destination = s.index.get('message:turn-key:m0')!;
+  const original = s.model.map((item) => ({ ...item }));
+  const mount = (i: number) => {
+    s.model.splice(0, s.model.length, { ...original[i]!, top: 100 });
+    s.render();
+  };
+  const move = s.scrollArea.scrollTo;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    if (!timers.length) {
+      mount(4);
+      for (const [delay, i] of [[170, 3], [320, 2], [460, 0]]) timers.push(setTimeout(() => mount(i!), delay));
+    }
+    move(options);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => timers.forEach(clearTimeout));
+
+  await s.history.seek(destination.key);
+  assert.deepEqual(s.resolved, [destination.key]);
+  assert.equal(s.scrollArea.scrollTop, 84);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
 test('timeline scroll intent releases follow-bottom without cancelling its own navigation', async (t) => {
   const s = setup(t); await s.history.scan();
   s.scrollArea.setAttribute('data-app-action-timeline-scroll', '');

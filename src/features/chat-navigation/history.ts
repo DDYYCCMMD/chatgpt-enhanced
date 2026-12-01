@@ -189,20 +189,34 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     async function reachStart(restoring = false, budget = Infinity, entry?: IndexedQuestion, offset = 0): Promise<'found' | 'top' | 'failed'> {
       let previous = ''; let stableSince = Date.now();
       const deadline = entry ? budget : Math.min(budget, Date.now() + Math.max(8000, boundary * 8));
-      while (allowed(restoring) && Date.now() < deadline) {
+      const maxDeadline = entry && !restoring ? deadline + (options.maxDurationMs ?? 30000) / 2 : deadline;
+      const records = entry ? options.entries?.() ?? [] : [];
+      const rank = records.findIndex((record) => entry && sameQuestionSnapshot(record, entry));
+      let earliestKnown: number | undefined;
+      let progressUntil = deadline;
+      if (entry && !restoring) state({ busy: true, text: '正在加载并定位原消息…' });
+      while (allowed(restoring) && Date.now() < Math.min(maxDeadline, progressUntil)) {
         view.move(0);
         if (!await wait(restoring)) return 'failed';
         // A requested message may mount only briefly during native rebasing.
         // Anchor it immediately rather than waiting for the whole top to settle.
         if (entry && match(entry) && await align(entry, offset, restoring)) return 'found';
         const current = signature();
-        const records = entry ? options.entries?.() ?? [] : [];
-        const rank = entry ? records.findIndex((record) => sameQuestionSnapshot(record, entry)) : -1;
-        const ranks = rank >= 0 ? options.mounted().map((question) => records.findIndex((record) => sameQuestionSnapshot(record, question))) : [];
+        const ranks = rank >= 0 ? options.mounted().flatMap((question) => {
+          const at = records.findIndex((record) => sameQuestionSnapshot(record, question));
+          return at < 0 ? [] : [at];
+        }) : [];
         // Zero can be the beginning of the currently loaded window. If every
         // visible known question is later than the target, older history still
         // needs to mount; do not mistake a quiet local top for the real start.
         const laterWindow = ranks.length > 0 && ranks.every((at) => at > rank);
+        if (laterWindow && !restoring) {
+          const first = Math.min(...ranks);
+          // Keep waiting through the normal deadline only when progressively
+          // older known turns have actually entered the loaded window.
+          if (earliestKnown !== undefined && first < earliestKnown) progressUntil = Math.max(deadline, Date.now() + boundary * 5);
+          earliestKnown = Math.min(first, earliestKnown ?? first);
+        }
         if (current !== previous || view.top() > 2 || laterWindow) stableSince = Date.now();
         previous = current;
         if (Date.now() - stableSince >= boundary) return 'top';
@@ -279,7 +293,12 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       });
       if (rank >= 0 && ranks.length) {
         const direction = rank < Math.min(...ranks) ? -1 : rank > Math.max(...ranks) ? 1 : 0;
-        if (direction && await traverse(entry, offset, restoring, direction, deadline)) return true;
+        // On a cold start only the tail may be loaded. If the old coordinate
+        // clamped to its end but all known live turns are newer, walk straight
+        // to the browser's older-history load boundary.
+        const beyondLoadedEnd = !sample && position - offset > view.height() - view.viewport() + 2;
+        if (direction && !(direction < 0 && beyondLoadedEnd)
+          && await traverse(entry, offset, restoring, direction, deadline)) return true;
       }
       const start = await reachStart(restoring, deadline, entry, offset);
       if (start === 'found') return true;
