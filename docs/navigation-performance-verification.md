@@ -40,3 +40,11 @@ Full scanning and explicit Stop were also retested: the original middle-message 
 Tests cover one-probe prefix rebasing, incorrect end-relative hints falling back to original coordinates, width invalidation, non-persistence of geometry, target readiness before a timed poll, and a simulated snap-back at 800ms. Handoff tests cover coalescing, no old-guard scrolling after replacement, manual/disposal cancellation, intervening edits, and observer cleanup. The DOM integration test keeps controls usable while the stability check continues.
 
 The full suite has 116 passing tests; build/type checking and diff checks pass. Evidence covers one live conversation and website version. Other accounts, nested layouts, streaming/edited branches and slow-network extremes remain unverified live.
+
+## 2026-12-01 long-conversation follow-up
+
+A separate signed-in Chrome test used a long conversation with 62 directory entries after additional history loaded. Reloading with local backups enabled restored the directory and retained the previously recorded late entry. The test used temporary tabs without changing messages or clearing backups.
+
+One failed late jump had already reached the verified message at the header offset. ChatGPT then expanded the scroll range by about 11,300 CSS pixels and moved the reading position by about 6,000 pixels, unmounting the target. Alignment now makes one new probe using the last verified distance from the end when the height changes substantially and the width is unchanged. Only a remount with the same identity and preview can pass the existing stability check. A regression distinguishes the direct recovery from an extra traversal.
+
+The rebuilt extension reached the previously failing late message and it remained present on a delayed check. A separate middle seek still exhausted the cold-load budget without observing a matching mounted target and restored the original reading position. Directory position numbers shifted while history was discovered, so these checks identified the same previews and original messages independently of their displayed ordinal. These samples cover one signed-in conversation and do not establish complete history coverage or reliable cold jumps across all long conversations.

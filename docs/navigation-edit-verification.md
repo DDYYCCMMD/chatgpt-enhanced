@@ -23,6 +23,10 @@ A separate local browser fixture loaded the production content bundle and simula
 
 This controlled fixture is not a live ChatGPT edit test. Native edit/save/cancel behavior, branch switching, edits during streaming, and future editor markup still require signed-in manual verification.
 
+## 2026-12-01 follow-up
+
+A signed-in long conversation reproduced unexpected “已停止” statuses during scanning and cold jumps. A temporary diagnostic identified the edit observer as the source. ChatGPT mounted two editable surfaces beside message bubbles: one for Markdown copying and one for an embedded writing widget. Opening and cancelling a native message editor in a separate tab showed its editable composer inside a form in the message turn. Discovery, jump validation, and edit tracking now share this distinction. The new regression fails on the previous implementation and passes with the fix. No edits were submitted to ChatGPT.
+
 ## Manual acceptance
 
 1. Reload the extension and refresh ChatGPT. Enable Chat Navigation and optionally local directory backups.

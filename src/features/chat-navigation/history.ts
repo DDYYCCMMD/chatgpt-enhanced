@@ -151,13 +151,34 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       if (!restoring && !options.resolved(initial)) { alignmentFailure = '目标节点校验未通过'; return false; }
       let stableSince = Date.now();
       const deadline = Date.now() + stability + Math.max(1200, settle * 40);
+      let aligned: { top: number; height: number; width: number } | undefined;
+      let retriedAfterRebase = false;
       while (allowed(restoring) && Date.now() <= deadline) {
         const question = match(entry);
-        if (!question) { if (!restoring) alignmentFailure = '校正期间目标被卸载'; return false; }
+        if (!question) {
+          const heightChange = aligned ? view.height() - aligned.height : 0;
+          if (aligned && !retriedAfterRebase && (restoring || !identityChanged)
+            && aligned.width === view.width() && Math.abs(heightChange) > view.viewport() / 2) {
+            // A prefix rebase can unmount the freshly aligned message. Probe
+            // its last confirmed distance from the end once, then recheck ID.
+            const probe = Math.max(0, Math.min(aligned.top + heightChange, view.height() - view.viewport()));
+            if (Math.abs(probe - view.top()) > 2) {
+              retriedAfterRebase = true;
+              view.move(probe);
+              stableSince = Date.now();
+              if (!await wait(restoring)) return false;
+              continue;
+            }
+          }
+          if (!restoring) alignmentFailure = '校正期间目标被卸载';
+          return false;
+        }
         const delta = question.message.getBoundingClientRect().top - view.edge() - offset;
         const destination = Math.max(0, Math.min(view.top() + delta, view.height() - view.viewport()));
         if (Math.abs(destination - view.top()) > 2) {
           view.move(destination); stableSince = Date.now();
+        } else {
+          aligned = { top: view.top(), height: view.height(), width: view.width() };
         }
         if (Date.now() - stableSince >= stability) return true;
         if (!await wait(restoring)) return false;

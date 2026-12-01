@@ -7,7 +7,7 @@ export const USER_MESSAGE_SELECTOR = `${AUTHOR_USER_SELECTOR}, ${USER_BUBBLE_SEL
 const TURN_SELECTOR = '[data-turn-id], [data-turn-key], [data-testid^="conversation-turn-"], article';
 const EXCLUDED = 'template, [hidden], [aria-hidden="true"], [inert], nav, aside, [data-sidebar], #stage-sidebar, #stage-slideover-sidebar, [data-cge-question-navigation]';
 const SCOPES = '[data-conversation-id], [data-testid="conversation-turns"], [data-testid="conversation"], #thread';
-export const MESSAGE_EDITOR_SELECTOR = 'textarea, [contenteditable="true"]';
+const MESSAGE_EDITOR_SELECTOR = 'textarea, [contenteditable="true"]';
 
 export function conversationId(path: string): string | null {
   // Root/new-chat pages stay idle until ChatGPT assigns a conversation URL.
@@ -22,6 +22,21 @@ export function isRendered(element: HTMLElement, boundary?: HTMLElement): boolea
     if (node === boundary) break;
   }
   return true;
+}
+
+export function hasInlineMessageEditor(target: HTMLElement): boolean {
+  return [...target.querySelectorAll<HTMLElement>(MESSAGE_EDITOR_SELECTOR)].some((editor) => {
+    // Markdown selection/copy surfaces can become editable when a turn remounts.
+    if (editor.closest('[data-markdown-copy-content]') || !isRendered(editor, target)
+      || editor.matches(':disabled, [readonly], [aria-readonly="true"]')) return false;
+    const author = editor.closest('[data-message-author-role]');
+    if (author && author.getAttribute('data-message-author-role') !== 'user') return false;
+    if (target.matches(TURN_SELECTOR) && editor.closest(TURN_SELECTOR) !== target) return false;
+    if (target.contains(editor.closest(USER_MESSAGE_SELECTOR))) return true;
+    // With current markup the inline editor replaces the bubble with a
+    // composer form. Standalone embedded writing widgets can also be textboxes.
+    return editor.matches('textarea, [data-composer-markdown]') && target.contains(editor.closest('form'));
+  });
 }
 
 export function findConversation(document: Document, id: string): ConversationScope | null {
@@ -82,7 +97,7 @@ export function isCurrentQuestion(question: Question, root: HTMLElement): boolea
     || !isRendered(question.message, root) || !isUserMessage(question.message, root)) return false;
   const turn = question.message.closest<HTMLElement>(TURN_SELECTOR);
   if ((turn && root.contains(turn) ? turn : question.message) !== question.target) return false;
-  if (question.target.querySelector(MESSAGE_EDITOR_SELECTOR)) return false;
+  if (hasInlineMessageEditor(question.target)) return false;
   if (question.key.startsWith('message:') && question.key !== `message:${messageStamp(question.message, root)}`) return false;
   return questionPreview(question.message).searchText === question.searchText;
 }
@@ -119,7 +134,7 @@ export function createQuestionDiscovery() {
       seen.add(key);
       const turn = message.closest<HTMLElement>(TURN_SELECTOR);
       const target = turn && scope.root.contains(turn) ? turn : message;
-      if (target.querySelector(MESSAGE_EDITOR_SELECTOR)) continue;
+      if (hasInlineMessageEditor(target)) continue;
       questions.push({ key, identityKeys: messageIdentityKeys(message, scope.root), message, target, order: questions.length + 1, ...questionPreview(message) });
     }
     return questions;

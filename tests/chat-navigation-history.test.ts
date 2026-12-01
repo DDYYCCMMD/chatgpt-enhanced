@@ -417,6 +417,29 @@ test('a later prepend is realigned by message identity before declaring the dest
   assert.match(s.states.at(-1)!.text, /已定位历史问题/);
 });
 
+test('a prefix rebase that unmounts an aligned target probes its last verified distance from the end', async (t) => {
+  const s = setup(t, 2000, 40, { stabilityMs: 50 }); await s.history.scan();
+  const move = s.scrollArea.scrollTo;
+  const before = s.moves.length;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    move(options);
+    if (options.top !== 2484 || timer) return;
+    timer = setTimeout(() => {
+      s.setScrollHeight(4500);
+      s.model.forEach((item) => { item.top += 1300; });
+      s.scrollArea.scrollTop += 300; // The site anchors only part of the prepended range.
+      s.render();
+    }, 10);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => clearTimeout(timer));
+
+  await s.history.seek('message:turn-key:m4');
+  assert.deepEqual(s.moves.slice(before), [2484, 3784]);
+  assert.equal(s.scrollArea.scrollTop, 3784);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
 test('rebased cached pixels never reorder an already established chronological index', async (t) => {
   const s = setup(t); await s.history.scan();
   const keys = s.index.merge([]).map((entry) => entry.key);

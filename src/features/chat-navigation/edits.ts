@@ -1,4 +1,4 @@
-import { MESSAGE_EDITOR_SELECTOR } from './discovery.ts';
+import { hasInlineMessageEditor } from './discovery.ts';
 import { sameQuestionSnapshot, sameQuestionTurn } from './identity.ts';
 import type { Question, QuestionSummary } from './types.ts';
 
@@ -12,7 +12,7 @@ export function createQuestionEditTracker() {
     capture(root: HTMLElement, questions: readonly Question[]): boolean {
       let captured = false;
       for (const question of questions) {
-        if (pending.has(question.key) || !root.contains(question.target) || !question.target.querySelector(MESSAGE_EDITOR_SELECTOR)) continue;
+        if (pending.has(question.key) || !root.contains(question.target) || !hasInlineMessageEditor(question.target)) continue;
         pending.set(question.key, { original: summary(question), target: new WeakRef(question.target), window: questions.map(summary), unresolvedAt: null });
         captured = true;
       }
@@ -26,7 +26,7 @@ export function createQuestionEditTracker() {
       let settling = false;
       for (const [key, edit] of pending) {
         const target = edit.target.deref();
-        if (target && root.contains(target) && target.querySelector(MESSAGE_EDITOR_SELECTOR)) { edit.unresolvedAt = null; continue; }
+        if (target && root.contains(target) && hasInlineMessageEditor(target)) { edit.unresolvedAt = null; continue; }
         if (next.some((question) => sameQuestionSnapshot(question, edit.original))) { pending.delete(key); continue; }
         let candidates = next.filter((question) => question.target === target || sameQuestionTurn(question, edit.original));
         if (!candidates.length) {

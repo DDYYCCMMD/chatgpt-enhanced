@@ -434,6 +434,29 @@ test('feature controller keeps real Sidebar Colors independent through navigatio
   controller.dispose();
 });
 
+test('editable copy and writing surfaces beside a user bubble do not interrupt a history jump', async (t) => {
+  const s = setup(t, true); await settleNavigation();
+  const keys = s.questions().map((button) => button.dataset.questionKey);
+  const target = s.questions()[1]!;
+  target.click();
+  const panel = s.shadow().querySelector('.panel')!;
+  assert.equal(panel.getAttribute('aria-busy'), 'true');
+
+  const copySurface = s.document.createElement('div');
+  copySurface.innerHTML = `
+    <div data-markdown-copy-content><div data-newline-selection-appearance><div contenteditable="true"></div></div></div>
+    <div data-editor-search-surface><div role="textbox" contenteditable="true"></div></div>
+  `;
+  s.document.getElementById('user-2')!.after(copySurface);
+  await settleNavigation();
+  assert.equal(panel.getAttribute('aria-busy'), 'true');
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), keys);
+
+  await new Promise((resolve) => setTimeout(resolve, 1400));
+  assert.match(s.shadow().querySelector('.scan-status')!.textContent!, /已定位历史问题/);
+  assert.equal(s.scrollArea.scrollTop, 452);
+});
+
 test('an edited message with a new ID replaces its old directory slot, including after an inline editor', async (t) => {
   const s = setup(t); await settleNavigation();
   const stale = s.questions()[1]!;
@@ -472,9 +495,13 @@ test('an observed edit replaces an entirely remounted turn between surviving nei
   const s = setup(t); await settleNavigation();
   const user = s.document.getElementById('user-2')!;
   const oldTurn = user.closest('article')!;
-  user.innerHTML = '<textarea aria-label="Edit message">Draft</textarea>';
-  await settleNavigation();
   const replacement = oldTurn.cloneNode(true) as HTMLElement;
+  const composer = s.document.createElement('form');
+  composer.innerHTML = '<div contenteditable="true" data-composer-markdown>Unsubmitted draft</div>';
+  user.replaceWith(composer);
+  await settleNavigation();
+  assert(s.questions().some((button) => button.dataset.questionKey === 'message:id:user-2'));
+  assert(!s.questions().some((button) => button.textContent?.includes('Unsubmitted draft')));
   replacement.dataset.turnKey = 'new-branch-turn';
   const edited = replacement.querySelector<HTMLElement>('#user-2')!;
   edited.dataset.messageId = 'new-branch-message'; edited.textContent = 'Saved on a different branch';
