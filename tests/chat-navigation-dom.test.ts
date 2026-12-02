@@ -433,3 +433,108 @@ test('feature controller keeps real Sidebar Colors independent through navigatio
   assert.equal(storage.listeners.size, 1); // Navigation's independent opt-in backup preference observer.
   controller.dispose();
 });
+
+test('editable copy and writing surfaces beside a user bubble do not interrupt a history jump', async (t) => {
+  const s = setup(t, true); await settleNavigation();
+  const keys = s.questions().map((button) => button.dataset.questionKey);
+  const target = s.questions()[1]!;
+  target.click();
+  const panel = s.shadow().querySelector('.panel')!;
+  assert.equal(panel.getAttribute('aria-busy'), 'true');
+
+  const copySurface = s.document.createElement('div');
+  copySurface.innerHTML = `
+    <div data-markdown-copy-content><div data-newline-selection-appearance><div contenteditable="true"></div></div></div>
+    <div data-editor-search-surface><div role="textbox" contenteditable="true"></div></div>
+  `;
+  s.document.getElementById('user-2')!.after(copySurface);
+  await settleNavigation();
+  assert.equal(panel.getAttribute('aria-busy'), 'true');
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), keys);
+
+  await new Promise((resolve) => setTimeout(resolve, 1400));
+  assert.match(s.shadow().querySelector('.scan-status')!.textContent!, /已定位历史问题/);
+  assert.equal(s.scrollArea.scrollTop, 452);
+});
+
+test('an edited message with a new ID replaces its old directory slot, including after an inline editor', async (t) => {
+  const s = setup(t); await settleNavigation();
+  const stale = s.questions()[1]!;
+  const user = s.document.getElementById('user-2')!;
+  user.innerHTML = '<textarea aria-label="Edit message">Unsubmitted draft</textarea>';
+  await settleNavigation();
+  assert.equal(s.questions().length, 5);
+  assert(!s.questions().some((button) => /Unsubmitted|正在编辑/.test(button.textContent!)));
+  stale.click(); assert.equal(s.scrolls.length, 0);
+  user.dataset.messageId = 'edited-message'; user.textContent = 'Saved edited question';
+  await settleNavigation();
+  assert.equal(s.questions().length, 5, 'the old ID must not remain at the bottom');
+  assert.equal(s.questions()[1]!.dataset.questionKey, 'message:id:edited-message');
+  assert.match(s.questions()[1]!.textContent!, /Saved edited question/);
+  stale.click(); assert.equal(s.scrolls.length, 0);
+  s.questions()[1]!.click();
+  assert.equal(s.scrolls.at(-1)!.top, 452);
+});
+
+test('cancelling an inline edit keeps the original question and its directory order', async (t) => {
+  const s = setup(t); await settleNavigation();
+  const user = s.document.getElementById('user-2')!;
+  const markup = user.innerHTML;
+  const keys = s.questions().map((button) => button.dataset.questionKey);
+  user.innerHTML = '<textarea aria-label="Edit message">Draft never saved</textarea>';
+  await settleNavigation();
+  user.innerHTML = markup;
+  await settleNavigation();
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), keys);
+  assert(!s.questions().some((button) => /Draft|正在编辑/.test(button.textContent!)));
+  s.questions()[1]!.click();
+  assert.equal(s.scrolls.at(-1)!.top, 452);
+});
+
+test('an observed edit replaces an entirely remounted turn between surviving neighbours', async (t) => {
+  const s = setup(t); await settleNavigation();
+  const user = s.document.getElementById('user-2')!;
+  const oldTurn = user.closest('article')!;
+  const replacement = oldTurn.cloneNode(true) as HTMLElement;
+  const composer = s.document.createElement('form');
+  composer.innerHTML = '<div contenteditable="true" data-composer-markdown>Unsubmitted draft</div>';
+  user.replaceWith(composer);
+  await settleNavigation();
+  assert(s.questions().some((button) => button.dataset.questionKey === 'message:id:user-2'));
+  assert(!s.questions().some((button) => button.textContent?.includes('Unsubmitted draft')));
+  replacement.dataset.turnKey = 'new-branch-turn';
+  const edited = replacement.querySelector<HTMLElement>('#user-2')!;
+  edited.dataset.messageId = 'new-branch-message'; edited.textContent = 'Saved on a different branch';
+  oldTurn.replaceWith(replacement);
+  await settleNavigation();
+  assert.equal(s.questions().length, 5);
+  assert.equal(s.questions()[1]!.dataset.questionKey, 'message:id:new-branch-message');
+  assert(!s.questions().some((button) => button.dataset.questionKey === 'message:id:user-2'));
+  s.questions()[1]!.click();
+  assert.equal(s.scrolls.at(-1)!.top, 452);
+});
+
+test('saving an edit removes the cached old branch suffix while keeping earlier virtualized questions', async (t) => {
+  const s = setup(t); await settleNavigation();
+  // Earlier history may be virtualized away, but must survive an edit later on.
+  s.document.getElementById('turn-1')!.remove();
+  await settleNavigation();
+  const user = s.document.getElementById('user-2')!;
+  user.innerHTML = '<textarea aria-label="Edit message">Draft</textarea>';
+  await settleNavigation();
+  user.dataset.messageId = 'edited-branch'; user.textContent = 'New branch question';
+  for (const id of ['turn-3', 'turn-4', 'turn-5']) s.document.getElementById(id)!.remove();
+  await settleNavigation();
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), ['message:id:user-1', 'message:id:edited-branch']);
+});
+
+test('an editor disappearing without a proven replacement does not erase cached history', async (t) => {
+  const s = setup(t); await settleNavigation();
+  const keys = s.questions().map((button) => button.dataset.questionKey);
+  const user = s.document.getElementById('user-2')!;
+  user.innerHTML = '<textarea aria-label="Edit message">Unsaved draft</textarea>';
+  await settleNavigation();
+  user.closest('article')!.remove();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), keys);
+});

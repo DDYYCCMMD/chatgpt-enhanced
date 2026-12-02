@@ -12,6 +12,7 @@ interface Options {
   entries?(): readonly IndexedQuestion[];
   count(): number;
   full(): boolean;
+  scanned?(keys: readonly string[]): void;
   resolved(question: Question): boolean;
   headerBottom?(): number;
   state(value: HistoryState): void;
@@ -36,6 +37,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       viewport: () => element?.clientHeight ?? window.innerHeight,
       edge: () => element?.getBoundingClientRect().top ?? 0,
       width: () => element?.clientWidth || window.innerWidth,
+      nativeTimeline: element?.hasAttribute('data-app-action-timeline-scroll') === true,
       move: (top: number) => moveConversation(window, element, top),
     };
   }
@@ -75,7 +77,20 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     const boundary = options.boundaryMs ?? 800;
     let waitingFor: IndexedQuestion | undefined;
     let readyFrame: number | undefined;
-    const allowed = (restoring = false) => valid() && (restoring ? job.restore : !job.cancelled);
+    const allowed = (restoring = false) => {
+      if (!restoring && requested) {
+        const current = options.entry(requested.key);
+        if (!current || !sameQuestionSnapshot(current, requested)) {
+          identityChanged = true;
+          // Stop correcting a destination that changes after it was verified.
+          // A cold probe that only discovers an older edit still returns to the
+          // starting reading position instead of leaving the page at that probe.
+          if (sightings > 0) job.restore = false;
+          return false;
+        }
+      }
+      return valid() && (restoring ? job.restore : !job.cancelled);
+    };
     const signature = () => `${view.height()}:${options.mounted().map((question) => question.key).join('\n')}`;
     // Wake early only for this exact target. Unrelated/assistant mutations must
     // not accelerate traversal past a window that has not finished mounting.
@@ -138,13 +153,34 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       if (!restoring && !options.resolved(initial)) { alignmentFailure = '目标节点校验未通过'; return false; }
       let stableSince = Date.now();
       const deadline = Date.now() + stability + Math.max(1200, settle * 40);
+      let aligned: { top: number; height: number; width: number } | undefined;
+      let retriedAfterRebase = false;
       while (allowed(restoring) && Date.now() <= deadline) {
         const question = match(entry);
-        if (!question) { if (!restoring) alignmentFailure = '校正期间目标被卸载'; return false; }
+        if (!question) {
+          const heightChange = aligned ? view.height() - aligned.height : 0;
+          if (aligned && !retriedAfterRebase && (restoring || !identityChanged)
+            && aligned.width === view.width() && Math.abs(heightChange) > view.viewport() / 2) {
+            // A prefix rebase can unmount the freshly aligned message. Probe
+            // its last confirmed distance from the end once, then recheck ID.
+            const probe = Math.max(0, Math.min(aligned.top + heightChange, view.height() - view.viewport()));
+            if (Math.abs(probe - view.top()) > 2) {
+              retriedAfterRebase = true;
+              view.move(probe);
+              stableSince = Date.now();
+              if (!await wait(restoring)) return false;
+              continue;
+            }
+          }
+          if (!restoring) alignmentFailure = '校正期间目标被卸载';
+          return false;
+        }
         const delta = question.message.getBoundingClientRect().top - view.edge() - offset;
         const destination = Math.max(0, Math.min(view.top() + delta, view.height() - view.viewport()));
         if (Math.abs(destination - view.top()) > 2) {
           view.move(destination); stableSince = Date.now();
+        } else {
+          aligned = { top: view.top(), height: view.height(), width: view.width() };
         }
         if (Date.now() - stableSince >= stability) return true;
         if (!await wait(restoring)) return false;
@@ -154,24 +190,41 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     }
     async function reachStart(restoring = false, budget = Infinity, entry?: IndexedQuestion, offset = 0): Promise<'found' | 'top' | 'failed'> {
       let previous = ''; let stableSince = Date.now();
-      const deadline = entry ? budget : Math.min(budget, Date.now() + Math.max(8000, boundary * 8));
-      while (allowed(restoring) && Date.now() < deadline) {
+      const manualScan = !entry && view.nativeTimeline && options.scanned;
+      const deadline = entry ? budget : Math.min(budget, Date.now() + (manualScan
+        ? options.maxDurationMs ?? 60000 : Math.max(8000, boundary * 8)));
+      const quiet = manualScan ? boundary * 7 : boundary;
+      const maxDeadline = entry && !restoring ? deadline + (options.maxDurationMs ?? 30000) / 2 : deadline;
+      const records = entry ? options.entries?.() ?? [] : [];
+      const rank = records.findIndex((record) => entry && sameQuestionSnapshot(record, entry));
+      let earliestKnown: number | undefined;
+      let progressUntil = deadline;
+      if (entry && !restoring) state({ busy: true, text: '正在加载并定位原消息…' });
+      while (allowed(restoring) && Date.now() < Math.min(maxDeadline, progressUntil)) {
         view.move(0);
         if (!await wait(restoring)) return 'failed';
         // A requested message may mount only briefly during native rebasing.
         // Anchor it immediately rather than waiting for the whole top to settle.
         if (entry && match(entry) && await align(entry, offset, restoring)) return 'found';
         const current = signature();
-        const records = entry ? options.entries?.() ?? [] : [];
-        const rank = entry ? records.findIndex((record) => sameQuestionSnapshot(record, entry)) : -1;
-        const ranks = rank >= 0 ? options.mounted().map((question) => records.findIndex((record) => sameQuestionSnapshot(record, question))) : [];
+        const ranks = rank >= 0 ? options.mounted().flatMap((question) => {
+          const at = records.findIndex((record) => sameQuestionSnapshot(record, question));
+          return at < 0 ? [] : [at];
+        }) : [];
         // Zero can be the beginning of the currently loaded window. If every
         // visible known question is later than the target, older history still
         // needs to mount; do not mistake a quiet local top for the real start.
         const laterWindow = ranks.length > 0 && ranks.every((at) => at > rank);
+        if (laterWindow && !restoring) {
+          const first = Math.min(...ranks);
+          // Keep waiting through the normal deadline only when progressively
+          // older known turns have actually entered the loaded window.
+          if (earliestKnown !== undefined && first < earliestKnown) progressUntil = Math.max(deadline, Date.now() + boundary * 5);
+          earliestKnown = Math.min(first, earliestKnown ?? first);
+        }
         if (current !== previous || view.top() > 2 || laterWindow) stableSince = Date.now();
         previous = current;
-        if (Date.now() - stableSince >= boundary) return 'top';
+        if (Date.now() - stableSince >= quiet) return 'top';
       }
       return 'failed';
     }
@@ -179,17 +232,34 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     // history has changed its coordinate origin. No binary search of stale pixels.
     async function traverse(entry?: IndexedQuestion, offset = 0, restoring = false, direction = 1, deadline = Infinity): Promise<boolean> {
       const started = Date.now();
-      const duration = options.maxDurationMs ?? (entry ? 30000 : 60000);
+      const verify = entry ? undefined : options.scanned;
+      const duration = options.maxDurationMs ?? (entry ? 30000 : view.nativeTimeline && verify ? 180000 : 60000);
+      const stepLimit = options.maxSteps ?? (!entry && view.nativeTimeline && verify ? 1600 : 240);
+      const scanned = new Set<string>();
+      const scanWidth = view.width();
+      let continuous = true;
+      let previousEnd = 0;
       let bottomSince = Date.now(); let previous = '';
       for (let step = 0; allowed(restoring); step++) {
-        if (step >= (options.maxSteps ?? 240) || Date.now() > deadline || Date.now() - started > duration || (!entry && options.full())) { limited = true; return false; }
+        if (step >= stepLimit || Date.now() > deadline || Date.now() - started > duration || (!entry && options.full())) { limited = true; return false; }
+        if (verify) {
+          const top = view.top();
+          continuous &&= view.width() === scanWidth && top <= previousEnd + 2;
+          previousEnd = top + view.viewport();
+          for (const question of options.mounted()) {
+            if (question.message.getBoundingClientRect().width > 0) scanned.add(question.key);
+          }
+        }
         if (entry && match(entry) && await align(entry, offset, restoring)) return true;
         if (entry && identityChanged && !restoring) return false;
         const current = signature();
         const atBoundary = direction < 0 ? view.top() <= 2 : view.top() >= view.height() - view.viewport() - 2;
         if (!atBoundary || current !== previous) bottomSince = Date.now();
         previous = current;
-        if (atBoundary && Date.now() - bottomSince >= boundary) return !entry;
+        if (atBoundary && Date.now() - bottomSince >= boundary) {
+          if (continuous && scanned.size) verify?.([...scanned]);
+          return !entry;
+        }
         if (!restoring) state({ busy: true, text: entry ? '正在加载并定位原消息…' : `正在扫描 · 已识别 ${options.count()} 条` });
         if (!atBoundary || direction < 0) view.move(view.top() + direction * Math.max(120, view.viewport() * .8));
         if (!await waitForRender(current, restoring)) return false;
@@ -245,7 +315,12 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       });
       if (rank >= 0 && ranks.length) {
         const direction = rank < Math.min(...ranks) ? -1 : rank > Math.max(...ranks) ? 1 : 0;
-        if (direction && await traverse(entry, offset, restoring, direction, deadline)) return true;
+        // On a cold start only the tail may be loaded. If the old coordinate
+        // clamped to its end but all known live turns are newer, walk straight
+        // to the browser's older-history load boundary.
+        const beyondLoadedEnd = !sample && position - offset > view.height() - view.viewport() + 2;
+        if (direction && !(direction < 0 && beyondLoadedEnd)
+          && await traverse(entry, offset, restoring, direction, deadline)) return true;
       }
       const start = await reachStart(restoring, deadline, entry, offset);
       if (start === 'found') return true;
@@ -278,7 +353,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       if (running === job) running = null;
       if (valid()) {
         const failure = failedIdentityChanged ? '定位失败：该标识对应的预览已变化' : '定位失败：未找到可验证的原消息';
-        const returned = restoredExactly ? '，已恢复阅读位置' : '，已返回原位置附近';
+        const returned = !job.restore ? '' : restoredExactly ? '，已恢复阅读位置' : '，已返回原位置附近';
         const ending = job.cancelled ? '已停止' : kind === 'seek' ? success ? '已定位历史问题' : failure + returned : limited ? '已达扫描上限，可稍后继续扫描' : success ? '本轮扫描结束' : '扫描未完成';
         const restoreText = job.restore && kind === 'scan' ? restoredExactly ? ' · 已恢复阅读位置' : ' · 已返回原位置附近' : '';
         const diagnostic = kind === 'seek' && !success && !job.cancelled ? seekDiagnostic : '';

@@ -13,7 +13,7 @@ export function validateNavigationBackup(value: unknown): IndexedQuestion[] {
   const record = value as Partial<RecordValue>;
   if (record.version !== 1 || !Number.isFinite(record.updated) || !Array.isArray(record.entries)) return [];
   const seen = new Set<string>();
-  return record.entries.slice(0, MAX_ENTRIES).flatMap((entry: unknown) => {
+  const valid = record.entries.flatMap((entry: unknown) => {
     if (!entry || typeof entry !== 'object') return [];
     const row = entry as Partial<IndexedQuestion>;
     if (typeof row.key !== 'string' || !/^message:(?:id|turn|turn-key):.{1,220}$/.test(row.key)
@@ -22,8 +22,20 @@ export function validateNavigationBackup(value: unknown): IndexedQuestion[] {
     seen.add(row.key);
     const identityKeys = Array.isArray(row.identityKeys) ? row.identityKeys.slice(0, 6).filter((key): key is string =>
       typeof key === 'string' && /^message:(?:id|turn|turn-key):.{1,220}$/.test(key)) : [];
-    return [{ key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order: seen.size }];
+    return [{ key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order: seen.size,
+      ...(row.missingFromScan === true ? { missingFromScan: true as const } : {}) }];
   });
+  if (valid.length <= MAX_ENTRIES) return valid;
+  const found = valid.filter((entry) => !entry.missingFromScan);
+  const unavailable = valid.filter((entry) => entry.missingFromScan);
+  if (found.length <= MAX_ENTRIES) {
+    return [...found, ...unavailable.slice(0, MAX_ENTRIES - found.length)].map((entry, index) => ({ ...entry, order: index + 1 }));
+  }
+  // Keep both ends of a long conversation. Keeping only the first entries
+  // drops the tail after a full scan, even when it has already been indexed.
+  const headCount = Math.floor(MAX_ENTRIES / 2);
+  return [...found.slice(0, headCount), ...found.slice(-(MAX_ENTRIES - headCount))]
+    .map((entry, index) => ({ ...entry, order: index + 1 }));
 }
 
 async function preferences() {
@@ -98,20 +110,31 @@ export function createNavigationBackup(window: Window, options: {
     }).catch(() => { if (active) options.error(); });
   }
   function schedule(): void {
-    if (!active || !enabled) return;
-    window.clearTimeout(timer); timer = window.setTimeout(flush, 400);
+    // Continuously loading history should not indefinitely postpone a save.
+    if (!active || !enabled || timer !== undefined) return;
+    timer = window.setTimeout(flush, 400);
   }
+  const checkpoint = (): void => {
+    if (window.document.visibilityState === 'hidden' && timer !== undefined) flush();
+  };
   const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
     if (area !== 'local' || (!changes[NAVIGATION_BACKUP_SETTING] && !changes[EPOCH])) return;
     window.clearTimeout(timer); timer = undefined; enabled = false;
     void load().then(schedule);
   };
   if (available) chrome.storage.onChanged.addListener(listener);
+  if (available) window.document.addEventListener('visibilitychange', checkpoint);
   return {
     activate(id: string | null): void { route = id; void load().then(schedule); },
     schedule,
     flush,
     settled: () => queue,
-    dispose(): void { flush(); active = false; generation++; window.clearTimeout(timer); if (available) chrome.storage.onChanged.removeListener(listener); },
+    dispose(): void {
+      flush(); active = false; generation++;
+      if (available) {
+        chrome.storage.onChanged.removeListener(listener);
+        window.document.removeEventListener('visibilitychange', checkpoint);
+      }
+    },
   };
 }

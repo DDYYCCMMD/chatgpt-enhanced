@@ -1,6 +1,6 @@
 import type { IndexedQuestion, Question } from './types.ts';
 import { scrollRoot } from './scroll.ts';
-import { sameQuestionSnapshot } from './identity.ts';
+import { sameQuestionSnapshot, sameQuestionTurn } from './identity.ts';
 
 // Page-memory summaries only: never retain detached DOM in the history index.
 export function createQuestionIndex(window: Window, limit = 2000) {
@@ -8,15 +8,46 @@ export function createQuestionIndex(window: Window, limit = 2000) {
   let order: string[] = [];
   let previousWindow: string[] = [];
   let previousTop = 0;
-  const ordered = () => order.flatMap((key, index) => {
-    const entry = entries.get(key); if (!entry) return [];
-    entry.order = index + 1; return [entry];
-  });
+  let previousTargets = new WeakMap<HTMLElement, string>();
+  const retired = new Set<string>();
+  function retire(key: string): void {
+    retired.add(key);
+    if (retired.size > limit) retired.delete(retired.values().next().value!);
+  }
+  function replace(key: string, replacement: string): boolean {
+    if (key === replacement || !entries.delete(key)) return false;
+    retire(key);
+    order = [...new Set(order.map((item) => item === key ? replacement : item))];
+    previousWindow = [...new Set(previousWindow.map((item) => item === key ? replacement : item))];
+    return true;
+  }
+  const ordered = () => {
+    const existing = order.flatMap((key) => {
+      const entry = entries.get(key);
+      return entry ? [entry] : [];
+    });
+    const results = [...existing.filter((entry) => !entry.missingFromScan), ...existing.filter((entry) => entry.missingFromScan)];
+    results.forEach((entry, index) => { entry.order = index + 1; });
+    return results;
+  };
   return {
+    confirmScan(keys: readonly string[]): IndexedQuestion[] {
+      const verified = new Set(keys.filter((key) => entries.has(key)));
+      if (!verified.size) return ordered();
+      const remaining = order.filter((key) => !verified.has(key));
+      for (const key of verified) delete entries.get(key)!.missingFromScan;
+      for (const key of remaining) {
+        const entry = entries.get(key);
+        if (entry) entry.missingFromScan = true;
+      }
+      order = [...verified, ...remaining];
+      return ordered();
+    },
     restore(saved: readonly IndexedQuestion[]): void {
       const liveOrder = order;
       const restored: string[] = [];
       for (const entry of saved) {
+        if (retired.has(entry.key)) continue;
         const known = entries.get(entry.key) ?? [...entries.values()].find((known) => sameQuestionSnapshot(known, entry));
         if (known) { if (!restored.includes(known.key)) restored.push(known.key); continue; }
         if (entries.size >= limit) continue;
@@ -41,11 +72,23 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const container = scrollRoot(mounted[0]!.target, window);
       const top = container?.scrollTop ?? window.scrollY;
       const windowKeys: string[] = [];
+      const mountedKeys = new Set(mounted.map((question) => question.key));
+      const nextTargets = new WeakMap<HTMLElement, string>();
       for (const question of mounted) {
-        if (!entries.has(question.key) && entries.size >= limit) continue;
         const box = question.message.getBoundingClientRect();
         // Inactive cached panes have no geometry; never replace usable hints with 0.
         if (!box.width) continue;
+        // A virtualized history window can reuse turn metadata. Only infer
+        // replacement from an in-place update to the same mounted turn.
+        const previousKey = previousTargets.get(question.target);
+        const previous = previousKey ? entries.get(previousKey) : undefined;
+        if (previous && previous.key !== question.key && !mountedKeys.has(previous.key)
+          && Math.abs(top - previousTop) <= 2 && sameQuestionTurn(previous, question)
+          && !sameQuestionSnapshot(previous, question)) {
+          replace(previous.key, question.key);
+        }
+        if (!entries.has(question.key) && entries.size >= limit) continue;
+        retired.delete(question.key); // A deliberate return to an older live branch is allowed.
         const position = box.top - (container?.getBoundingClientRect().top ?? 0) + top;
         const { key, preview, tooltip, searchText, order: ordinal } = question;
         for (const alias of question.identityKeys ?? []) {
@@ -59,6 +102,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
           positionSample: { height: container?.scrollHeight ?? question.message.ownerDocument.scrollingElement?.scrollHeight ?? 0,
             width: container?.clientWidth || window.innerWidth } });
         windowKeys.push(key);
+        nextTargets.set(question.target, key);
       }
       // Native history loading rebases pixels. Preserve known logical order and
       // merge overlapping DOM windows instead of globally sorting cached offsets.
@@ -76,6 +120,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
         order.splice(insert, 0, key);
       }
       if (windowKeys.length) { previousWindow = windowKeys; previousTop = top; }
+      previousTargets = nextTargets;
       return ordered();
     },
     get: (key: string) => {
@@ -83,9 +128,23 @@ export function createQuestionIndex(window: Window, limit = 2000) {
       const matches = [...entries.values()].filter((entry) => entry.identityKeys?.includes(key));
       return matches.length === 1 ? matches[0] : undefined;
     },
-    remove(key: string): boolean { order = order.filter((item) => item !== key); return entries.delete(key); },
+    replace,
+    truncateAfter(key: string): void {
+      const at = order.indexOf(key);
+      if (at < 0) return;
+      for (const stale of order.slice(at + 1)) { entries.delete(stale); retire(stale); }
+      order = order.slice(0, at + 1);
+      previousWindow = previousWindow.filter((item) => entries.has(item));
+    },
+    remove(key: string): boolean {
+      order = order.filter((item) => item !== key);
+      previousWindow = previousWindow.filter((item) => item !== key);
+      const removed = entries.delete(key);
+      if (removed) retire(key);
+      return removed;
+    },
     get size() { return entries.size; },
     get full() { return entries.size >= limit; },
-    clear(): void { entries.clear(); order = []; previousWindow = []; previousTop = 0; },
+    clear(): void { entries.clear(); retired.clear(); order = []; previousWindow = []; previousTop = 0; previousTargets = new WeakMap(); },
   };
 }

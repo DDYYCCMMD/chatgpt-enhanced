@@ -10,6 +10,17 @@ export function sameQuestionSnapshot(a: QuestionSummary, b: QuestionSummary): bo
   return sameQuestionIdentity(a, b) && a.tooltip === b.tooltip;
 }
 
+export function questionTurnKeys(question: QuestionSummary): string[] {
+  return [question.key, ...question.identityKeys ?? []].filter((key) => /^message:turn(?:-key)?:/.test(key));
+}
+
+// Shared turn metadata can identify a replaced slot, but must never make two
+// different message IDs interchangeable as jump destinations.
+export function sameQuestionTurn(a: QuestionSummary, b: QuestionSummary): boolean {
+  const turns = new Set(questionTurnKeys(a));
+  return questionTurnKeys(b).some((key) => turns.has(key));
+}
+
 // An explicit live anchor is a coordinate hint, never proof of success.
 export function findQuestionAnchor(root: HTMLElement, entry: QuestionSummary): HTMLElement | null {
   const keys = new Set([entry.key, ...entry.identityKeys ?? []]);

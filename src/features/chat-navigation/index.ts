@@ -12,6 +12,7 @@ import { createHistoryNavigator } from './history.ts';
 import { createNavigationBackup } from '../../storage/navigation-backup.ts';
 import type { ColumnSnapshot } from './layout.ts';
 import { sameQuestionSnapshot } from './identity.ts';
+import { createQuestionEditTracker } from './edits.ts';
 
 interface Session {
   scope: ConversationScope;
@@ -29,6 +30,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
   let session: Session | null = null;
   let discovery = createQuestionDiscovery();
   const index = createQuestionIndex(window);
+  const edits = createQuestionEditTracker();
   let columnSnapshot: ColumnSnapshot | null = null;
   let blocked = new WeakMap<HTMLElement, string>();
   let seen = new WeakMap<HTMLElement, string>();
@@ -36,7 +38,11 @@ export function enableChatNavigation(document: Document, window: Window): () => 
   let frame: number | undefined;
   const Observer = document.defaultView!.MutationObserver;
   const rootObserver = new Observer((records) => {
-    if (syncRoute() || records.some(userRelevantMutation)) scheduleRefresh();
+    if (syncRoute()) { scheduleRefresh(); return; }
+    if (records.some(userRelevantMutation)) {
+      if (session && edits.capture(session.scope.root, session.questions) && session.history.busy) session.history.cancel(false);
+      scheduleRefresh();
+    }
   });
   const shellObserver = new Observer(() => {
     if (syncRoute()) { scheduleRefresh(); return; }
@@ -51,7 +57,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const previousQuestion = session?.questions.find((item) => item.key === key);
     reconcile();
     const matches = requested ? session?.questions.filter((item) => sameQuestionSnapshot(item, requested)) ?? [] : [];
-    if (!requested || index.get(key)?.tooltip !== requested.tooltip
+    if (requested?.missingFromScan && !matches.length) {
+      if (session?.history.canSeek) session.history.cancel(false);
+      panel.setHistoryState({ busy: false, text: '最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。' });
+      return;
+    }
+    if (!requested || edits.has(key) || index.get(key)?.tooltip !== requested.tooltip
       || matches.length > 1 || (previousQuestion && session && !isCurrentQuestion(previousQuestion, session.scope.root) && matches.length !== 1)) {
       panel.setHistoryState({ busy: false, text: '该条目已变化，目录已更新，请重新选择。' }); return;
     }
@@ -145,6 +156,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     backup.flush();
     disposeSession();
     index.clear();
+    edits.clear();
     columnSnapshot = null;
     route = next;
     diagnostic.phase = next ? 'waiting-container' : 'waiting-conversation';
@@ -174,7 +186,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
         valid: () => active && route === ownerRoute && conversationId(window.location.pathname) === ownerRoute
           && session?.scope.root === scope.root && findConversation(document, ownerRoute!)?.root === scope.root,
         mounted: () => session?.questions ?? [], refresh: reconcile,
-        entry: (key) => index.get(key), entries: () => index.merge([]), count: () => index.size, full: () => index.full,
+        entry: (key) => index.get(key), entries: () => index.merge([]).filter((entry) => !entry.missingFromScan),
+        count: () => index.size, full: () => index.full,
+        scanned: (keys) => {
+          panel.setQuestions(index.confirmScan(keys), false, session?.questions.length ?? 0);
+          backup.schedule();
+        },
         headerBottom: () => headerBottom(scope, window),
         resolved: (question) => {
           if (!session || !isCurrentQuestion(question, scope.root)) return false;
@@ -187,7 +204,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     };
     panel.setQuestions(index.merge([]), false, 0);
     rootObserver.observe(scope.root, { childList: true, subtree: true, characterData: true, attributes: true,
-      attributeFilter: ['data-message-author-role', 'data-user-message-bubble', 'data-message-id', 'data-chatgpt-search-message-ids', 'data-turn-id', 'data-turn-key', 'data-testid', 'data-conversation-id', 'hidden', 'aria-hidden', 'class', 'style'] });
+      attributeFilter: ['data-message-author-role', 'data-user-message-bubble', 'data-message-id', 'data-chatgpt-search-message-ids', 'data-turn-id', 'data-turn-key', 'data-testid', 'data-conversation-id', 'hidden', 'aria-hidden', 'class', 'style', 'contenteditable'] });
     // Watch only shallow ancestor child lists for replacement, not the entire document subtree.
     watchAncestors(scope.root);
   }
@@ -210,17 +227,19 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     panel.setFontFamily(window.getComputedStyle(scope.main).fontFamily);
     if (session?.scope.root !== scope.root || session.scope.main !== scope.main) attach(scope);
     const current = session!;
+    const previousSummaries = index.merge([]).map((question) => ({ ...question }));
+    if (edits.capture(scope.root, current.questions) && current.history.busy) current.history.cancel(false);
     const next = discovery.collect(scope, blocked);
+    if (edits.reconcile(scope.root, next, index)) scheduleRefresh();
     for (const previous of current.questions) {
       if (previous.message.isConnected && scope.root.contains(previous.message)
         && !isUserMessage(previous.message, scope.root)) index.remove(previous.key);
     }
-    const previousSummaries = index.merge([]).map((question) => ({ ...question }));
     const summaries = index.merge(next);
     const summariesChanged = previousSummaries.length !== summaries.length || summaries.some((question, i) => {
       const previous = previousSummaries[i];
       return previous?.key !== question.key || previous.preview !== question.preview || previous.tooltip !== question.tooltip
-        || previous.searchText !== question.searchText;
+        || previous.searchText !== question.searchText || previous.missingFromScan !== question.missingFromScan;
     });
     for (const question of next) seen.set(question.message, messageStamp(question.message, scope.root));
     const changed = next.length !== current.questions.length || next.some((question, index) => {
@@ -265,7 +284,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     window.removeEventListener('focus', onLocation);
     document.removeEventListener('transitionend', onLayoutTransition);
     systemTheme?.removeEventListener('change', updateTheme);
-    themeObserver.disconnect(); backup.dispose(); disposeSession(); index.clear(); panel.dispose();
+    themeObserver.disconnect(); backup.dispose(); disposeSession(); index.clear(); edits.clear(); panel.dispose();
     blocked = new WeakMap(); seen = new WeakMap(); discovery = createQuestionDiscovery();
     if (navigationStatuses.get(document) === diagnostic) navigationStatuses.delete(document);
   };

@@ -9,7 +9,7 @@ import type { Question } from '../src/features/chat-navigation/types.ts';
 import { navigationDom } from './helpers/navigation-dom.ts';
 import { createMessageJumper, moveConversation } from '../src/features/chat-navigation/scroll.ts';
 
-function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number } = {}) {
+function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number; verifyScan?: boolean } = {}) {
   const s = navigationDom();
   const root = s.document.getElementById('thread')!;
   const scope = { root, main: s.document.querySelector('main')! };
@@ -44,6 +44,7 @@ function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?:
   s.scrollArea.scrollTop = 1700; render(); refresh();
   const history = createHistoryNavigator(s.window, root, {
     valid: () => live, mounted: () => mounted, refresh, entry: (key) => index.get(key), entries: () => timing.orderGuide === false ? [] : index.merge([]), count: () => index.size,
+    ...(timing.verifyScan ? { scanned: (keys: readonly string[]) => { index.confirmScan(keys); } } : {}),
     full: () => index.full, resolved: (question) => { assert(question.message.isConnected); resolved.push(question.key); return true; },
     state: (state) => states.push(state), settleMs: 1, stabilityMs: 12, boundaryMs: 8, maxSteps, maxDurationMs: 1000, ...timing,
   });
@@ -78,6 +79,43 @@ test('fast scan waits for delayed virtualized mounts before moving on', async (t
   await s.history.scan();
   assert.equal(s.index.size, 5);
   assert.equal(s.scrollArea.scrollTop, 1700);
+});
+
+test('a complete scan moves unmatched backup entries after the observed history while retaining their previews', async (t) => {
+  const s = setup(t, 2000, 40, { verifyScan: true });
+  await s.history.scan();
+  const stale = s.index.merge([])[0]!;
+  s.model.shift();
+  await s.history.scan();
+  assert.deepEqual(s.index.merge([]).map((entry) => entry.key), ['m1', 'm2', 'm3', 'm4', 'm0'].map((id) => `message:turn-key:${id}`));
+  assert.equal(s.index.get(stale.key)?.missingFromScan, true);
+  assert.equal(s.index.get(stale.key)?.preview, stale.preview);
+
+  const reloaded = createQuestionIndex(s.window);
+  reloaded.restore(s.index.merge([]));
+  assert.equal(reloaded.merge([])[0]?.key, 'message:turn-key:m1');
+  assert.equal(reloaded.get(stale.key)?.missingFromScan, true);
+});
+
+test('an incomplete scan preserves unmatched backups as unverified history', async (t) => {
+  const s = setup(t, 2000, 1, { verifyScan: true });
+  const before = s.index.merge([])[0]!;
+  await s.history.scan();
+  assert.match(s.states.at(-1)!.text, /扫描上限/);
+  assert.equal(s.index.get(before.key)?.missingFromScan, undefined);
+});
+
+test('a native scroll jump over an uncovered range does not mark retained entries missing', async (t) => {
+  const s = setup(t, 2000, 40, { verifyScan: true });
+  await s.history.scan();
+  const cached = s.index.merge([])[0]!;
+  s.model.shift();
+  const originalMove = s.scrollArea.scrollTo;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) =>
+    originalMove(options.top === 560 ? { ...options, top: 1200 } : options)) as typeof s.scrollArea.scrollTo;
+  await s.history.scan();
+  assert.match(s.states.at(-1)!.text, /本轮扫描结束/);
+  assert.equal(s.index.get(cached.key)?.missingFromScan, undefined);
 });
 
 test('cached navigation waits for an exact stable identity; missing targets restore instead of selecting another turn', async (t) => {
@@ -329,6 +367,55 @@ test('stale pixel offsets fall back to overlapping traversal and an exact identi
   assert(s.states.some((state) => state.text.includes('正在加载并定位原消息')));
 });
 
+test('a cold coordinate beyond a newer loaded tail probes the older-history boundary directly', async (t) => {
+  const s = setup(t);
+  await s.history.scan();
+  const original = s.model.map((item) => ({ ...item }));
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  const destination = saved[2]!;
+  destination.position = 40000;
+  s.index.clear(); s.index.restore(saved);
+  s.setScrollHeight(30000);
+  s.model.splice(0, s.model.length, { ...original[4]!, top: 29600 });
+  s.scrollArea.scrollTop = 29300; s.render(); s.refresh();
+  const move = s.scrollArea.scrollTo;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    if (options.top === 0) s.model.splice(0, s.model.length, ...original.map((item, i) => ({ ...item, top: 100 + i * 220 })));
+    move(options);
+  }) as typeof s.scrollArea.scrollTo;
+  const before = s.moves.length;
+  await s.history.seek(destination.key);
+  assert.deepEqual(s.moves.slice(before), [0, 524]);
+  assert.deepEqual(s.resolved, [destination.key]);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
+test('progressively older known windows can finish an exact seek just beyond the normal deadline', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, boundaryMs: 60, maxDurationMs: 400 });
+  await s.history.scan();
+  const destination = s.index.get('message:turn-key:m0')!;
+  const original = s.model.map((item) => ({ ...item }));
+  const mount = (i: number) => {
+    s.model.splice(0, s.model.length, { ...original[i]!, top: 100 });
+    s.render();
+  };
+  const move = s.scrollArea.scrollTo;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    if (!timers.length) {
+      mount(4);
+      for (const [delay, i] of [[170, 3], [320, 2], [460, 0]]) timers.push(setTimeout(() => mount(i!), delay));
+    }
+    move(options);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => timers.forEach(clearTimeout));
+
+  await s.history.seek(destination.key);
+  assert.deepEqual(s.resolved, [destination.key]);
+  assert.equal(s.scrollArea.scrollTop, 84);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
 test('timeline scroll intent releases follow-bottom without cancelling its own navigation', async (t) => {
   const s = setup(t); await s.history.scan();
   s.scrollArea.setAttribute('data-app-action-timeline-scroll', '');
@@ -417,6 +504,29 @@ test('a later prepend is realigned by message identity before declaring the dest
   assert.match(s.states.at(-1)!.text, /已定位历史问题/);
 });
 
+test('a prefix rebase that unmounts an aligned target probes its last verified distance from the end', async (t) => {
+  const s = setup(t, 2000, 40, { stabilityMs: 50 }); await s.history.scan();
+  const move = s.scrollArea.scrollTo;
+  const before = s.moves.length;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    move(options);
+    if (options.top !== 2484 || timer) return;
+    timer = setTimeout(() => {
+      s.setScrollHeight(4500);
+      s.model.forEach((item) => { item.top += 1300; });
+      s.scrollArea.scrollTop += 300; // The site anchors only part of the prepended range.
+      s.render();
+    }, 10);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => clearTimeout(timer));
+
+  await s.history.seek('message:turn-key:m4');
+  assert.deepEqual(s.moves.slice(before), [2484, 3784]);
+  assert.equal(s.scrollArea.scrollTop, 3784);
+  assert.match(s.states.at(-1)!.text, /已定位历史问题/);
+});
+
 test('rebased cached pixels never reorder an already established chronological index', async (t) => {
   const s = setup(t); await s.history.scan();
   const keys = s.index.merge([]).map((entry) => entry.key);
@@ -468,4 +578,50 @@ test('two conflicting message IDs cannot be merged by a shared turn alias or dup
   await s.history.seek('message:id:original-id');
   assert.deepEqual(s.resolved, []);
   assert.match(s.states.at(-1)!.text, /定位失败/);
+});
+
+test('loading old history after restoring the directory retains its tail when virtual rows reuse turn metadata', async (t) => {
+  const s = setup(t);
+  s.model[0]!.id = s.model[4]!.id;
+  s.model[0]!.messageId = 'early-message'; s.model[0]!.text = 'Early question';
+  s.model[4]!.messageId = 'latest-message'; s.model[4]!.text = 'Latest question';
+  s.scrollArea.scrollTop = 2500; s.render(); s.refresh();
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  s.index.clear();
+  s.scrollArea.scrollTop = 0; s.render(); s.refresh();
+  s.index.restore(saved); s.refresh();
+  assert.equal(s.root.querySelector('[data-message-id="latest-message"]'), null);
+  assert.equal(s.index.get('message:id:latest-message')?.preview, 'Latest question');
+  await s.history.seek('message:id:latest-message');
+  assert.deepEqual(s.resolved, ['message:id:latest-message']);
+});
+
+test('editing a stable turn replaces its old message ID in place and rejects late backup resurrection', async (t) => {
+  const s = setup(t);
+  s.model.forEach((item, i) => { item.messageId = `message-${i}`; });
+  s.render(); s.refresh(); await s.history.scan();
+  const saved = s.index.merge([]).map((entry) => ({ ...entry }));
+  s.scrollArea.scrollTop = 1200; s.render(); s.refresh();
+  s.model[2]!.messageId = 'edited-message'; s.model[2]!.text = 'Edited question';
+  const message = s.root.querySelector<HTMLElement>('[data-message-id="message-2"]')!;
+  message.dataset.messageId = 'edited-message'; message.textContent = 'Edited question';
+  s.refresh();
+  assert.equal(s.index.get('message:id:message-2'), undefined);
+  assert.equal(s.index.merge([])[2]!.key, 'message:id:edited-message');
+  assert.equal(s.index.size, 5);
+  s.index.restore(saved);
+  assert.equal(s.index.get('message:id:message-2'), undefined);
+  assert.equal(s.index.merge([])[2]!.key, 'message:id:edited-message');
+});
+
+test('editing a requested snapshot stops an active seek without restoring an obsolete branch position', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, stabilityMs: 60 });
+  await s.history.scan();
+  const pending = s.history.seek('message:turn-key:m0');
+  s.model[0]!.text = 'Edited during alignment'; s.render(); s.refresh();
+  const moves = s.moves.length;
+  await pending;
+  assert.equal(s.history.busy, false);
+  assert.equal(s.moves.length, moves, 'an obsolete seek must not pull back to its old reading position');
+  assert.match(s.states.at(-1)!.text, /变化|编辑/);
 });
