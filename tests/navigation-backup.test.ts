@@ -56,6 +56,17 @@ test('backup validation rejects ambiguous keys, malformed positions and excessiv
   assert.equal(validateNavigationBackup({version: 1, updated: 1, entries: Array.from({length: 350}, (_, i) => ({...row, key:`message:id:${i}`}))}).length, 300);
 });
 
+test('retained scan misses round-trip without crowding the actual conversation tail out of a bounded backup', () => {
+  const missed = { ...row, key: 'message:id:scan-miss', missingFromScan: true };
+  const small = validateNavigationBackup({ version: 1, updated: 1, entries: [row, missed] });
+  assert.equal(small[1]?.missingFromScan, true);
+  const active = Array.from({ length: 301 }, (_, i) => ({ ...row, key: `message:id:active-${i}` }));
+  const large = validateNavigationBackup({ version: 1, updated: 1, entries: [...active, missed] });
+  assert.equal(large.length, 300);
+  assert.equal(large[0]?.key, active[0]?.key);
+  assert.equal(large.at(-1)?.key, active.at(-1)?.key);
+});
+
 test('reopening after a long history scan restores both ends of the saved directory', async (t) => {
   const s = navigationDom();
   mockChromeStorage({ [NAVIGATION_BACKUP_SETTING]: true });

@@ -9,7 +9,7 @@ import type { Question } from '../src/features/chat-navigation/types.ts';
 import { navigationDom } from './helpers/navigation-dom.ts';
 import { createMessageJumper, moveConversation } from '../src/features/chat-navigation/scroll.ts';
 
-function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number } = {}) {
+function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number; verifyScan?: boolean } = {}) {
   const s = navigationDom();
   const root = s.document.getElementById('thread')!;
   const scope = { root, main: s.document.querySelector('main')! };
@@ -44,6 +44,7 @@ function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?:
   s.scrollArea.scrollTop = 1700; render(); refresh();
   const history = createHistoryNavigator(s.window, root, {
     valid: () => live, mounted: () => mounted, refresh, entry: (key) => index.get(key), entries: () => timing.orderGuide === false ? [] : index.merge([]), count: () => index.size,
+    ...(timing.verifyScan ? { scanned: (keys: readonly string[]) => { index.confirmScan(keys); } } : {}),
     full: () => index.full, resolved: (question) => { assert(question.message.isConnected); resolved.push(question.key); return true; },
     state: (state) => states.push(state), settleMs: 1, stabilityMs: 12, boundaryMs: 8, maxSteps, maxDurationMs: 1000, ...timing,
   });
@@ -78,6 +79,43 @@ test('fast scan waits for delayed virtualized mounts before moving on', async (t
   await s.history.scan();
   assert.equal(s.index.size, 5);
   assert.equal(s.scrollArea.scrollTop, 1700);
+});
+
+test('a complete scan moves unmatched backup entries after the observed history while retaining their previews', async (t) => {
+  const s = setup(t, 2000, 40, { verifyScan: true });
+  await s.history.scan();
+  const stale = s.index.merge([])[0]!;
+  s.model.shift();
+  await s.history.scan();
+  assert.deepEqual(s.index.merge([]).map((entry) => entry.key), ['m1', 'm2', 'm3', 'm4', 'm0'].map((id) => `message:turn-key:${id}`));
+  assert.equal(s.index.get(stale.key)?.missingFromScan, true);
+  assert.equal(s.index.get(stale.key)?.preview, stale.preview);
+
+  const reloaded = createQuestionIndex(s.window);
+  reloaded.restore(s.index.merge([]));
+  assert.equal(reloaded.merge([])[0]?.key, 'message:turn-key:m1');
+  assert.equal(reloaded.get(stale.key)?.missingFromScan, true);
+});
+
+test('an incomplete scan preserves unmatched backups as unverified history', async (t) => {
+  const s = setup(t, 2000, 1, { verifyScan: true });
+  const before = s.index.merge([])[0]!;
+  await s.history.scan();
+  assert.match(s.states.at(-1)!.text, /扫描上限/);
+  assert.equal(s.index.get(before.key)?.missingFromScan, undefined);
+});
+
+test('a native scroll jump over an uncovered range does not mark retained entries missing', async (t) => {
+  const s = setup(t, 2000, 40, { verifyScan: true });
+  await s.history.scan();
+  const cached = s.index.merge([])[0]!;
+  s.model.shift();
+  const originalMove = s.scrollArea.scrollTo;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) =>
+    originalMove(options.top === 560 ? { ...options, top: 1200 } : options)) as typeof s.scrollArea.scrollTo;
+  await s.history.scan();
+  assert.match(s.states.at(-1)!.text, /本轮扫描结束/);
+  assert.equal(s.index.get(cached.key)?.missingFromScan, undefined);
 });
 
 test('cached navigation waits for an exact stable identity; missing targets restore instead of selecting another turn', async (t) => {

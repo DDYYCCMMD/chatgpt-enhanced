@@ -21,11 +21,28 @@ export function createQuestionIndex(window: Window, limit = 2000) {
     previousWindow = [...new Set(previousWindow.map((item) => item === key ? replacement : item))];
     return true;
   }
-  const ordered = () => order.flatMap((key, index) => {
-    const entry = entries.get(key); if (!entry) return [];
-    entry.order = index + 1; return [entry];
-  });
+  const ordered = () => {
+    const existing = order.flatMap((key) => {
+      const entry = entries.get(key);
+      return entry ? [entry] : [];
+    });
+    const results = [...existing.filter((entry) => !entry.missingFromScan), ...existing.filter((entry) => entry.missingFromScan)];
+    results.forEach((entry, index) => { entry.order = index + 1; });
+    return results;
+  };
   return {
+    confirmScan(keys: readonly string[]): IndexedQuestion[] {
+      const verified = new Set(keys.filter((key) => entries.has(key)));
+      if (!verified.size) return ordered();
+      const remaining = order.filter((key) => !verified.has(key));
+      for (const key of verified) delete entries.get(key)!.missingFromScan;
+      for (const key of remaining) {
+        const entry = entries.get(key);
+        if (entry) entry.missingFromScan = true;
+      }
+      order = [...verified, ...remaining];
+      return ordered();
+    },
     restore(saved: readonly IndexedQuestion[]): void {
       const liveOrder = order;
       const restored: string[] = [];

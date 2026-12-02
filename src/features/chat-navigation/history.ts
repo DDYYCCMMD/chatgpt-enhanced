@@ -12,6 +12,7 @@ interface Options {
   entries?(): readonly IndexedQuestion[];
   count(): number;
   full(): boolean;
+  scanned?(keys: readonly string[]): void;
   resolved(question: Question): boolean;
   headerBottom?(): number;
   state(value: HistoryState): void;
@@ -36,6 +37,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       viewport: () => element?.clientHeight ?? window.innerHeight,
       edge: () => element?.getBoundingClientRect().top ?? 0,
       width: () => element?.clientWidth || window.innerWidth,
+      nativeTimeline: element?.hasAttribute('data-app-action-timeline-scroll') === true,
       move: (top: number) => moveConversation(window, element, top),
     };
   }
@@ -188,7 +190,10 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     }
     async function reachStart(restoring = false, budget = Infinity, entry?: IndexedQuestion, offset = 0): Promise<'found' | 'top' | 'failed'> {
       let previous = ''; let stableSince = Date.now();
-      const deadline = entry ? budget : Math.min(budget, Date.now() + Math.max(8000, boundary * 8));
+      const manualScan = !entry && view.nativeTimeline && options.scanned;
+      const deadline = entry ? budget : Math.min(budget, Date.now() + (manualScan
+        ? options.maxDurationMs ?? 60000 : Math.max(8000, boundary * 8)));
+      const quiet = manualScan ? boundary * 7 : boundary;
       const maxDeadline = entry && !restoring ? deadline + (options.maxDurationMs ?? 30000) / 2 : deadline;
       const records = entry ? options.entries?.() ?? [] : [];
       const rank = records.findIndex((record) => entry && sameQuestionSnapshot(record, entry));
@@ -219,7 +224,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
         }
         if (current !== previous || view.top() > 2 || laterWindow) stableSince = Date.now();
         previous = current;
-        if (Date.now() - stableSince >= boundary) return 'top';
+        if (Date.now() - stableSince >= quiet) return 'top';
       }
       return 'failed';
     }
@@ -227,17 +232,34 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
     // history has changed its coordinate origin. No binary search of stale pixels.
     async function traverse(entry?: IndexedQuestion, offset = 0, restoring = false, direction = 1, deadline = Infinity): Promise<boolean> {
       const started = Date.now();
-      const duration = options.maxDurationMs ?? (entry ? 30000 : 60000);
+      const verify = entry ? undefined : options.scanned;
+      const duration = options.maxDurationMs ?? (entry ? 30000 : view.nativeTimeline && verify ? 180000 : 60000);
+      const stepLimit = options.maxSteps ?? (!entry && view.nativeTimeline && verify ? 1600 : 240);
+      const scanned = new Set<string>();
+      const scanWidth = view.width();
+      let continuous = true;
+      let previousEnd = 0;
       let bottomSince = Date.now(); let previous = '';
       for (let step = 0; allowed(restoring); step++) {
-        if (step >= (options.maxSteps ?? 240) || Date.now() > deadline || Date.now() - started > duration || (!entry && options.full())) { limited = true; return false; }
+        if (step >= stepLimit || Date.now() > deadline || Date.now() - started > duration || (!entry && options.full())) { limited = true; return false; }
+        if (verify) {
+          const top = view.top();
+          continuous &&= view.width() === scanWidth && top <= previousEnd + 2;
+          previousEnd = top + view.viewport();
+          for (const question of options.mounted()) {
+            if (question.message.getBoundingClientRect().width > 0) scanned.add(question.key);
+          }
+        }
         if (entry && match(entry) && await align(entry, offset, restoring)) return true;
         if (entry && identityChanged && !restoring) return false;
         const current = signature();
         const atBoundary = direction < 0 ? view.top() <= 2 : view.top() >= view.height() - view.viewport() - 2;
         if (!atBoundary || current !== previous) bottomSince = Date.now();
         previous = current;
-        if (atBoundary && Date.now() - bottomSince >= boundary) return !entry;
+        if (atBoundary && Date.now() - bottomSince >= boundary) {
+          if (continuous && scanned.size) verify?.([...scanned]);
+          return !entry;
+        }
         if (!restoring) state({ busy: true, text: entry ? '正在加载并定位原消息…' : `正在扫描 · 已识别 ${options.count()} 条` });
         if (!atBoundary || direction < 0) view.move(view.top() + direction * Math.max(120, view.viewport() * .8));
         if (!await waitForRender(current, restoring)) return false;

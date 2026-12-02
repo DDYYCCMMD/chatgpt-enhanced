@@ -22,13 +22,19 @@ export function validateNavigationBackup(value: unknown): IndexedQuestion[] {
     seen.add(row.key);
     const identityKeys = Array.isArray(row.identityKeys) ? row.identityKeys.slice(0, 6).filter((key): key is string =>
       typeof key === 'string' && /^message:(?:id|turn|turn-key):.{1,220}$/.test(key)) : [];
-    return [{ key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order: seen.size }];
+    return [{ key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order: seen.size,
+      ...(row.missingFromScan === true ? { missingFromScan: true as const } : {}) }];
   });
   if (valid.length <= MAX_ENTRIES) return valid;
+  const found = valid.filter((entry) => !entry.missingFromScan);
+  const unavailable = valid.filter((entry) => entry.missingFromScan);
+  if (found.length <= MAX_ENTRIES) {
+    return [...found, ...unavailable.slice(0, MAX_ENTRIES - found.length)].map((entry, index) => ({ ...entry, order: index + 1 }));
+  }
   // Keep both ends of a long conversation. Keeping only the first entries
   // drops the tail after a full scan, even when it has already been indexed.
   const headCount = Math.floor(MAX_ENTRIES / 2);
-  return [...valid.slice(0, headCount), ...valid.slice(-(MAX_ENTRIES - headCount))]
+  return [...found.slice(0, headCount), ...found.slice(-(MAX_ENTRIES - headCount))]
     .map((entry, index) => ({ ...entry, order: index + 1 }));
 }
 

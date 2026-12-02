@@ -178,7 +178,8 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
     hidePreview();
     if (host.hidden || previewWidth < 120 || (busy && !canSeek)) return;
     previewKey = question.key;
-    tooltipNumber.textContent = question.preview; tooltipText.textContent = question.tooltip;
+    tooltipNumber.textContent = question.preview;
+    tooltipText.textContent = question.missingFromScan ? '最近一次完整扫描未找到这条缓存记录。' : question.tooltip;
     previewJump.setAttribute('aria-label', `跳转到问题 ${question.order}：${question.preview}`);
     tooltip.style.left = collapsed ? '42px' : '0';
     tooltip.style.top = `${Math.max(0, Math.min(layoutHeight - 130, button.getBoundingClientRect().top - host.getBoundingClientRect().top - 12))}px`;
@@ -195,7 +196,7 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
       const item = document.createElement('li');
       const tick = document.createElement('button'); tick.type = 'button'; tick.className = 'tick';
       tick.dataset.questionKey = question.key; tick.disabled = busy && !canSeek;
-      tick.setAttribute('aria-label', `问题 ${question.order}：${question.preview}`);
+      tick.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
       tick.setAttribute('aria-current', String(question.key === active));
       tick.addEventListener('pointerenter', () => showPreview(tick, question));
       tick.addEventListener('pointerleave', deferHide);
@@ -212,7 +213,7 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
       const item = document.createElement('li');
       const button = document.createElement('button'); button.type = 'button'; button.className = 'question';
       button.dataset.questionKey = question.key; button.disabled = busy && !canSeek;
-      button.setAttribute('aria-label', `问题 ${question.order}：${question.preview}`);
+      button.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
       button.setAttribute('aria-current', String(question.key === active));
       const number = document.createElement('span'); number.className = 'number'; number.textContent = `${question.order}.`;
       number.setAttribute('aria-hidden', 'true');

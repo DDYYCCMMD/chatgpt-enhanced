@@ -57,6 +57,11 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const previousQuestion = session?.questions.find((item) => item.key === key);
     reconcile();
     const matches = requested ? session?.questions.filter((item) => sameQuestionSnapshot(item, requested)) ?? [] : [];
+    if (requested?.missingFromScan && !matches.length) {
+      if (session?.history.canSeek) session.history.cancel(false);
+      panel.setHistoryState({ busy: false, text: '最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。' });
+      return;
+    }
     if (!requested || edits.has(key) || index.get(key)?.tooltip !== requested.tooltip
       || matches.length > 1 || (previousQuestion && session && !isCurrentQuestion(previousQuestion, session.scope.root) && matches.length !== 1)) {
       panel.setHistoryState({ busy: false, text: '该条目已变化，目录已更新，请重新选择。' }); return;
@@ -181,7 +186,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
         valid: () => active && route === ownerRoute && conversationId(window.location.pathname) === ownerRoute
           && session?.scope.root === scope.root && findConversation(document, ownerRoute!)?.root === scope.root,
         mounted: () => session?.questions ?? [], refresh: reconcile,
-        entry: (key) => index.get(key), entries: () => index.merge([]), count: () => index.size, full: () => index.full,
+        entry: (key) => index.get(key), entries: () => index.merge([]).filter((entry) => !entry.missingFromScan),
+        count: () => index.size, full: () => index.full,
+        scanned: (keys) => {
+          panel.setQuestions(index.confirmScan(keys), false, session?.questions.length ?? 0);
+          backup.schedule();
+        },
         headerBottom: () => headerBottom(scope, window),
         resolved: (question) => {
           if (!session || !isCurrentQuestion(question, scope.root)) return false;
@@ -229,7 +239,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const summariesChanged = previousSummaries.length !== summaries.length || summaries.some((question, i) => {
       const previous = previousSummaries[i];
       return previous?.key !== question.key || previous.preview !== question.preview || previous.tooltip !== question.tooltip
-        || previous.searchText !== question.searchText;
+        || previous.searchText !== question.searchText || previous.missingFromScan !== question.missingFromScan;
     });
     for (const question of next) seen.set(question.message, messageStamp(question.message, scope.root));
     const changed = next.length !== current.questions.length || next.some((question, index) => {

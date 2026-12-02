@@ -5,6 +5,7 @@ export interface QuestionSummary {
   searchText: string;
   order: number;
   identityKeys?: readonly string[];
+  missingFromScan?: true;
 }
 
 export interface Question extends QuestionSummary {
