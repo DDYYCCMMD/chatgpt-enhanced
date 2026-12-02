@@ -56,9 +56,9 @@ A separate shallow child-list observer watches the sidebar ancestor chain for la
 
 `shared/sidebar-colors/palette.ts` defines the validated palette. The former Project Colors palette/menu/style entry points re-export or wrap shared modules to preserve existing regression-test boundaries.
 
-`menu.ts` uses a Shadow DOM host, native buttons with menuitemradio roles, selected-state announcements, arrow/Home/End navigation, browser Enter/Space activation, and viewport-clamped scrolling. It closes on outside click, Escape, Tab, page scrolling, resize, blur, or sidebar reconciliation. Selection/Escape return focus where possible.
+`menu.ts` uses a Shadow DOM host, native radio menu items for presets and reset, and viewport-clamped scrolling. The custom option opens a dialog with a native color picker and synchronized HEX input. Apply saves the draft, and Cancel returns to the preset menu. The preset menu closes on window blur, while the editor remains available when focus moves to Chrome's picker. If the original row disappears or its ID changes, the shared lifecycle dismisses the editor.
 
-`highlights.ts` creates a per-kind renderer: `data-cge-project-color` or `data-cge-chat-color`, with an owned corresponding style node. Layered translucent background images and a direction-aware accent preserve native text color, background color, dimensions, outline, and box shadow. Light/dark markers have a system fallback. Cleanup removes owned attributes/nodes only.
+`highlights.ts` creates a per-kind renderer with an owned color attribute and style node. Custom HEX colors use an extension-owned CSS custom property containing validated RGB channels. Layered translucent background images and a direction-aware accent preserve native text color, background color, dimensions, outline, and box shadow. Light/dark markers have a system fallback. Reset and feature teardown remove the owned highlight properties.
 
 ## Namespaced storage
 
@@ -66,8 +66,9 @@ A separate shallow child-list observer watches the sidebar ancestor chain for la
 
 - `projectColors.v1.<g-p-project-id>` preserves V0.2's existing keys without migration.
 - `chatColors.v1.<conversation-id>` is independent and newly introduced.
+- `codexCloudColors.v1.<stable-id>` tracks recognized Codex sidebar rows.
 
-Only six preset strings are accepted. Reset removes one key; unchanged selections and absent resets do not write. Per-item keys avoid whole-map overwrites when different tabs/items are updated concurrently. Same-item writes have Chrome's last-write behavior. Subscriptions attach before the initial local snapshot and merge intervening updates/removals, then ignore other areas/prefixes. These color stores save no titles, account information or message contents. The separate opt-in navigation preview backup is described below.
+The store accepts six preset IDs and six-digit HEX colors. It normalizes HEX values to lowercase and retains the existing preset IDs. Reset removes one key. Unchanged selections and absent resets leave storage untouched. Per-item keys avoid whole-map overwrites when different tabs/items are updated concurrently. Same-item writes have Chrome's last-write behavior. Subscriptions attach before the initial local snapshot and merge intervening updates/removals, then ignore other areas/prefixes. The separate opt-in navigation preview backup is described below.
 
 ## Build and verification
 

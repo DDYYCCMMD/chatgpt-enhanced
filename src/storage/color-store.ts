@@ -1,4 +1,4 @@
-import { isColor } from '../shared/sidebar-colors/palette.ts';
+import { parseColor } from '../shared/sidebar-colors/palette.ts';
 import type { Color, ColorMap } from '../shared/sidebar-colors/palette.ts';
 
 export function createColorStore(prefix: string, isId: (id: string) => boolean) {
@@ -7,21 +7,23 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     for (const [key, value] of Object.entries(values)) {
       if (!key.startsWith(prefix)) continue;
       const id = key.slice(prefix.length);
-      if (isId(id) && id === id.toLowerCase() && isColor(value)) result[id] = value;
+      const color = parseColor(value);
+      if (isId(id) && id === id.toLowerCase() && color) result[id] = color;
     }
     return result;
   }
 
   async function save(id: string, color: Color | null): Promise<void> {
-    if (!isId(id) || id !== id.toLowerCase() || (color !== null && !isColor(color))) {
+    const normalized = parseColor(color);
+    if (!isId(id) || id !== id.toLowerCase() || (color !== null && !normalized)) {
       throw new Error('Invalid sidebar color preference');
     }
     const key = `${prefix}${id}`;
     const stored = await chrome.storage.local.get(key);
-    if (color === null) {
+    if (normalized === null) {
       if (Object.hasOwn(stored, key)) await chrome.storage.local.remove(key);
-    } else if (stored[key] !== color) {
-      await chrome.storage.local.set({ [key]: color });
+    } else if (stored[key] !== normalized) {
+      await chrome.storage.local.set({ [key]: normalized });
     }
   }
 
@@ -38,7 +40,8 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
       for (const [key, change] of Object.entries(changes)) {
         const id = key.slice(prefix.length);
         if (!key.startsWith(prefix) || !isId(id) || id !== id.toLowerCase()) continue;
-        if (isColor(change.newValue)) colors[id] = change.newValue;
+        const color = parseColor(change.newValue);
+        if (color) colors[id] = color;
         else delete colors[id];
         changed = true;
       }

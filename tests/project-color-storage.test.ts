@@ -9,14 +9,17 @@ const a = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const b = 'g-p-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-test('only the six preset color names and canonical project IDs are restored', () => {
+test('restores preset names and six-digit hex colors for canonical project IDs', () => {
   for (const color of PROJECT_COLORS) assert.equal(isProjectColor(color), true);
-  for (const invalid of ['pink', 'RED', '#ff0000', '', 1, null, {}, '__proto__']) assert.equal(isProjectColor(invalid), false);
+  assert.equal(isProjectColor('#ff0000'), true);
+  for (const invalid of ['pink', 'RED', '#ff0', '#ff000077', '#xyzxyz', '#123456; color:red', '', 1, null, {}, '__proto__']) {
+    assert.equal(isProjectColor(invalid), false);
+  }
   assert.deepEqual(parseProjectColors({
-    [`${prefix}${a}`]: 'red', [`${prefix}${b}`]: 'invalid',
+    [`${prefix}${a}`]: 'red', [`${prefix}${b}`]: '#Ff22Cc',
     [`${prefix}Same name`]: 'blue', [`${prefix}${a.toUpperCase()}`]: 'blue',
     'settings.v1.projectColors': true, [`${prefix}__proto__`]: 'green',
-  }), { [a]: 'red' });
+  }), { [a]: 'red', [b]: '#ff22cc' });
 });
 
 test('per-project serialization, independent concurrent writes, and no redundant writes', async () => {
@@ -43,8 +46,11 @@ test('observer restores data and responds to updates, reset, and invalid stored 
   assert.equal(snapshots.length, 1);
   await saveProjectColor(a, null);
   assert.deepEqual(snapshots.at(-1), {});
-  await mock.local.set({ [`${prefix}${a}`]: 'blue' });
-  assert.deepEqual(snapshots.at(-1), { [a]: 'blue' });
+  await saveProjectColor(a, '#3366CC');
+  assert.equal(mock.values[`${prefix}${a}`], '#3366cc');
+  assert.deepEqual(snapshots.at(-1), { [a]: '#3366cc' });
+  await saveProjectColor(a, '#3366cc');
+  assert.equal(mock.state.writes, 1);
   await mock.local.set({ [`${prefix}${a}`]: 'pink' });
   assert.deepEqual(snapshots.at(-1), {});
   stop();

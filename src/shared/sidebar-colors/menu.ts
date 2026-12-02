@@ -1,4 +1,4 @@
-import { COLORS, COLOR_LABELS, COLOR_RGB } from './palette.ts';
+import { COLORS, COLOR_LABELS, COLOR_RGB, colorToHex, parseHexColor } from './palette.ts';
 import type { Color } from './palette.ts';
 
 const MENU_CSS = `
@@ -12,14 +12,30 @@ const MENU_CSS = `
   button { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%;
     padding: 7px 10px; border: 0; border-radius: 8px; color: inherit; background: transparent;
     text-align: start; font: inherit; font-weight: 500; cursor: pointer; }
-  button:hover, button[aria-checked="true"] { background: var(--hover); }
+  button:hover, button:is([aria-checked="true"], [aria-current="true"]) { background: var(--hover); }
   button:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
   button[data-color="default"] { margin-top: 10px; position: relative; }
   button[data-color="default"]::before { content: ''; position: absolute; top: -5px; inset-inline: 8px; height: 1px; background: var(--border); }
   button[data-color="default"] .swatch { box-sizing: border-box; border: 1px solid var(--muted); }
-  button[aria-checked="true"]::after { content: '✓'; margin-inline-start: auto; }
+  button:is([aria-checked="true"], [aria-current="true"])::after { content: '✓'; margin-inline-start: auto; }
   .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  [data-color="custom"] .swatch { background: conic-gradient(#f04458, #f4bc32, #16b788, #3277e9, #a65ad7, #f04458); }
   ${COLORS.map((color) => `[data-color="${color}"] .swatch { background: rgb(${COLOR_RGB[color]}); }`).join('\n')}
+  [hidden] { display: none !important; }
+  .editor { padding: 2px 8px 6px; }
+  .fields { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: end; gap: 8px; }
+  .fields label { display: block; font-size: 11px; color: var(--muted); }
+  input { box-sizing: border-box; width: 100%; height: 34px; margin-top: 4px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+  input[type="color"] { padding: 3px; cursor: pointer; }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
+  input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 4px; }
+  input[type="text"] { padding-inline: 8px; font: inherit; font-variant-numeric: tabular-nums; }
+  input:focus-visible { outline: 2px solid var(--muted); outline-offset: 1px; }
+  .actions { display: flex; justify-content: end; gap: 6px; margin-top: 10px; }
+  .actions button { width: auto; justify-content: center; }
+  .actions button[type="submit"] { background: var(--text); color: var(--surface); }
+  .actions button[type="submit"]:hover { opacity: .85; }
   [role="status"] { margin: 7px; font-size: 12px; }
   :host([data-theme="dark"]) { --surface: #2f2f2f; --hover: #3a3a3a; --border: #424242; --muted: #aaa; --text: #ececec; }
   @supports (corner-shape: squircle) { .menu, button { corner-shape: squircle; } }
@@ -76,33 +92,125 @@ export function createColorMenu(document: Document, window: Window) {
     status.hidden = true;
     const buttons: HTMLButtonElement[] = [];
     const openedHost = host;
-    for (const color of [...COLORS, null]) {
-      const button = document.createElement('button');
+    const choices = document.createElement('div');
+    const editor = document.createElement('form');
+    editor.className = 'editor';
+    editor.hidden = true;
+    const fields = document.createElement('div');
+    fields.className = 'fields';
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    const hex = document.createElement('input');
+    hex.type = 'text';
+    hex.autocomplete = 'off';
+    hex.spellcheck = false;
+    hex.placeholder = '#RRGGBB';
+    for (const [labelText, input] of [['Color', picker], ['Hex color', hex]] as const) {
+      const label = document.createElement('label');
+      label.append(labelText, input);
+      fields.append(label);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    const apply = document.createElement('button');
+    apply.type = 'submit';
+    apply.textContent = 'Apply';
+    actions.append(cancel, apply);
+    editor.append(fields, actions);
+    const editorControls = [picker, hex, cancel, apply];
+    const selectedCustom = parseHexColor(options.selected);
+    const customButton = document.createElement('button');
+    let saving = false;
+
+    function save(color: Color | null): void {
+      if (saving) return;
+      saving = true;
+      for (const item of [...buttons, ...editorControls]) item.disabled = true;
+      void options.onSelect(color).then(() => {
+        if (host === openedHost) close(true);
+      }).catch(() => {
+        if (host !== openedHost) return;
+        saving = false;
+        for (const item of [...buttons, ...editorControls]) item.disabled = false;
+        status.hidden = false;
+        status.textContent = 'Could not save color. Please try again.';
+        position();
+      });
+    }
+
+    function showEditor(show: boolean): void {
+      choices.hidden = show;
+      editor.hidden = !show;
+      const label = show ? 'Custom color' : options.label ?? 'Project color';
+      menu.setAttribute('role', show ? 'dialog' : 'menu');
+      menu.setAttribute('aria-label', label);
+      title.textContent = label;
+      status.hidden = true;
+      hex.removeAttribute('aria-invalid');
+      position();
+      if (show) {
+        const initial = colorToHex(options.selected ?? 'blue');
+        picker.value = initial;
+        hex.value = initial;
+        hex.focus();
+        hex.select();
+      } else customButton.focus({ preventScroll: true });
+    }
+
+    for (const color of [...COLORS, 'custom' as const, null]) {
+      const button = color === 'custom' ? customButton : document.createElement('button');
       button.type = 'button';
-      button.setAttribute('role', 'menuitemradio');
-      button.setAttribute('aria-checked', String((options.selected ?? null) === color));
       button.dataset.color = color ?? 'default';
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
       swatch.setAttribute('aria-hidden', 'true');
-      const label = color ? COLOR_LABELS[color] : 'Reset to default';
+      let label: string;
+      if (color === 'custom') {
+        button.setAttribute('role', 'menuitem');
+        button.setAttribute('aria-haspopup', 'dialog');
+        if (selectedCustom) {
+          swatch.style.background = selectedCustom;
+          button.setAttribute('aria-current', 'true');
+        }
+        label = selectedCustom ? `Custom color ${selectedCustom.toUpperCase()}` : 'Custom color…';
+        button.addEventListener('click', () => showEditor(true));
+      } else {
+        button.setAttribute('role', 'menuitemradio');
+        button.setAttribute('aria-checked', String((options.selected ?? null) === color));
+        label = color ? COLOR_LABELS[color] : 'Reset to default';
+        button.addEventListener('click', () => save(color));
+      }
       button.append(swatch, document.createTextNode(label));
-      button.addEventListener('click', () => {
-        for (const item of buttons) item.disabled = true;
-        void options.onSelect(color).then(() => {
-          if (host === openedHost) close(true);
-        }).catch(() => {
-          if (host !== openedHost) return;
-          for (const item of buttons) item.disabled = false;
-          status.hidden = false;
-          status.textContent = 'Could not save color. Please try again.';
-          position();
-        });
-      });
       buttons.push(button);
-      menu.append(button);
+      choices.append(button);
     }
-    menu.append(status);
+    const clearEditorError = (): void => {
+      hex.removeAttribute('aria-invalid');
+      if (!status.hidden) { status.hidden = true; position(); }
+    };
+    picker.addEventListener('input', () => { hex.value = picker.value; clearEditorError(); });
+    hex.addEventListener('input', () => {
+      const color = parseHexColor(hex.value.trim());
+      if (color) picker.value = color;
+      clearEditorError();
+    });
+    cancel.addEventListener('click', () => showEditor(false));
+    editor.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const color = parseHexColor(hex.value.trim());
+      if (color) save(color);
+      else {
+        hex.setAttribute('aria-invalid', 'true');
+        status.hidden = false;
+        status.textContent = 'Enter a six-digit hex color, such as #3366CC.';
+        position();
+        hex.focus();
+      }
+    });
+    menu.append(choices, editor, status);
     shadow.append(style, menu);
     document.body.append(host);
     const position = (): void => {
@@ -119,6 +227,13 @@ export function createColorMenu(document: Document, window: Window) {
         event.preventDefault();
         event.stopPropagation();
         close(true);
+      } else if (!editor.hidden) {
+        // Keep Tab in the editor while allowing the color and text inputs to handle keys.
+        if (event.key !== 'Tab') return;
+        const boundary = event.shiftKey ? picker : apply;
+        if (shadow.activeElement !== boundary) return;
+        event.preventDefault();
+        (event.shiftKey ? apply : picker).focus();
       } else if (event.key === 'Tab') close(true);
       else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
@@ -130,6 +245,8 @@ export function createColorMenu(document: Document, window: Window) {
       }
     };
     const dismiss = (): void => close();
+    // Chrome can move focus to its native color picker while the editor is open.
+    const blur = (): void => { if (editor.hidden) close(); };
     const scroll = (event: Event): void => {
       if (!event.composedPath().includes(openedHost)) close();
     };
@@ -138,16 +255,17 @@ export function createColorMenu(document: Document, window: Window) {
     document.addEventListener('keydown', keydown, true);
     window.addEventListener('resize', dismiss);
     window.addEventListener('scroll', scroll, true);
-    window.addEventListener('blur', dismiss);
+    window.addEventListener('blur', blur);
     removeListeners = () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('contextmenu', outside, true);
       document.removeEventListener('keydown', keydown, true);
       window.removeEventListener('resize', dismiss);
       window.removeEventListener('scroll', scroll, true);
-      window.removeEventListener('blur', dismiss);
+      window.removeEventListener('blur', blur);
     };
-    buttons.find((button) => button.getAttribute('aria-checked') === 'true')?.focus({ preventScroll: true });
+    const selectedButton = selectedCustom ? customButton : buttons.find((button) => button.getAttribute('aria-checked') === 'true');
+    selectedButton?.focus({ preventScroll: true });
   }
 
   return { open, close };

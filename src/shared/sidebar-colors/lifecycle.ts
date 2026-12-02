@@ -36,11 +36,17 @@ const hosts = new WeakMap<Document, ReturnType<typeof createHost>>();
 function createHost(document: Document, window: Window) {
   const states = new Map<ColorKind, State>();
   const menu = createColorMenu(document, window);
-  let menuOwner: State | undefined;
+  let menuTarget: { state: State; row: SidebarRow } | undefined;
   let lastContext: LastContext = 'none';
   function refresh(state: State, roots: HTMLElement[]): void {
-    if (menuOwner === state) { menu.close(); menuOwner = undefined; }
     const rows = roots.flatMap(state.adapter.discover);
+    if (menuTarget?.state === state) {
+      const { row } = menuTarget;
+      if (!rows.some((current) => current.element === row.element && current.id === row.id)) {
+        menu.close();
+        menuTarget = undefined;
+      }
+    }
     const elements = new Set(rows.map((row) => row.element));
     state.renderer.clearHighlights(state.rows.filter((row) => !elements.has(row.element)));
     state.rows = rows;
@@ -70,7 +76,7 @@ function createHost(document: Document, window: Window) {
     event.stopPropagation();
     const keyboard = event.clientX === 0 && event.clientY === 0;
     const bounds = row.element.getBoundingClientRect();
-    menuOwner = state;
+    menuTarget = { state, row };
     menu.open({
       anchor: row.element, label: MENU_LABEL[state.adapter.kind],
       x: keyboard ? bounds.left : event.clientX, y: keyboard ? bounds.bottom : event.clientY,
@@ -116,7 +122,7 @@ function createHost(document: Document, window: Window) {
         unsubscribe();
         renderer.clearHighlights(current.rows);
         removeStyles();
-        if (menuOwner === current) { menu.close(); menuOwner = undefined; }
+        if (menuTarget?.state === current) { menu.close(); menuTarget = undefined; }
       };
       states.set(adapter.kind, current);
       refresh(current, watcher.roots());

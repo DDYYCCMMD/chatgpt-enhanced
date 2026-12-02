@@ -69,6 +69,74 @@ test('context menu selects immediately, persists, avoids redundant writes, and r
   assert.equal(s.storage.values[`${prefix}${b}`], 'purple');
 });
 
+test('custom editor validates input and persists only applied colors through remount, preset selection and reset', async (t) => {
+  const s = setup(t, { [`${prefix}${a}`]: 'orange', [`${prefix}${b}`]: 'green' });
+  const property = '--cge-project-custom-color';
+  const row = s.node('project-a') as HTMLElement;
+  row.style.opacity = '0.8';
+  await tick();
+  s.context(row);
+  s.button('custom').click();
+  const shadow = s.host()!.shadowRoot!;
+  const picker = shadow.querySelector<HTMLInputElement>('input[type=color]')!;
+  const hex = shadow.querySelector<HTMLInputElement>('input[type=text]')!;
+  const apply = shadow.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  assert.equal(picker.value, '#06b6d4');
+  assert.equal(shadow.activeElement, hex);
+  s.window.dispatchEvent(new s.dom.window.Event('blur'));
+  assert.equal(s.host()?.shadowRoot, shadow);
+
+  hex.value = '#nope';
+  apply.click();
+  assert.equal(hex.getAttribute('aria-invalid'), 'true');
+  assert.equal(s.storage.state.writes, 0);
+  picker.value = '#735ca1';
+  picker.dispatchEvent(new s.dom.window.Event('input', { bubbles: true }));
+  assert.equal(hex.value, '#735ca1');
+  const arrow = new s.dom.window.KeyboardEvent('keydown', { key: 'Home', bubbles: true, composed: true, cancelable: true });
+  hex.dispatchEvent(arrow);
+  assert.equal(arrow.defaultPrevented, false);
+  row.querySelector('span')!.textContent = 'Renamed while choosing a color';
+  await settleDom();
+  assert.equal(s.host()?.shadowRoot, shadow);
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), 'orange');
+  s.storage.state.failWrite = true;
+  apply.click();
+  await tick();
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), 'orange');
+  assert.equal(row.style.getPropertyValue(property), '');
+  assert.match(shadow.querySelector('[role=status]')!.textContent!, /Could not save color/);
+  s.storage.state.failWrite = false;
+  apply.click();
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), '#735ca1');
+  await tick();
+  assert.equal(s.storage.values[`${prefix}${a}`], '#735ca1');
+  assert.equal(row.style.getPropertyValue(property), '115 92 161');
+
+  const replacement = row.cloneNode(true) as HTMLElement;
+  replacement.removeAttribute('style');
+  replacement.removeAttribute(COLOR_ATTRIBUTE);
+  row.replaceWith(replacement);
+  await settleDom();
+  assert.equal(row.style.getPropertyValue(property), '');
+  assert.equal(row.style.opacity, '0.8');
+  assert.equal(replacement.style.getPropertyValue(property), '115 92 161');
+  s.context(replacement);
+  assert.equal(s.host()!.shadowRoot!.activeElement, s.button('custom'));
+  assert.equal(s.button('custom').getAttribute('aria-current'), 'true');
+  s.button('custom').click();
+  assert.equal(s.host()!.shadowRoot!.querySelector<HTMLInputElement>('input[type=text]')!.value, '#735ca1');
+  s.host()!.shadowRoot!.querySelector<HTMLButtonElement>('.actions button[type=button]')!.click();
+  s.button('blue').click();
+  await tick();
+  assert.equal(replacement.style.getPropertyValue(property), '');
+  s.context(replacement);
+  s.button('default').click();
+  await tick();
+  assert.equal(replacement.hasAttribute(COLOR_ATTRIBUTE), false);
+  assert.equal(s.storage.values[`${prefix}${b}`], 'green');
+});
+
 test('outside click, Escape, Tab, repeated opening, and keyboard navigation work', async (t) => {
   const s = setup(t);
   await tick();
