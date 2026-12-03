@@ -193,10 +193,13 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       const manualScan = !entry && view.nativeTimeline && options.scanned;
       const deadline = entry ? budget : Math.min(budget, Date.now() + (manualScan
         ? options.maxDurationMs ?? 60000 : Math.max(8000, boundary * 8)));
-      const quiet = manualScan ? boundary * 7 : boundary;
       const maxDeadline = entry && !restoring ? deadline + (options.maxDurationMs ?? 30000) / 2 : deadline;
       const records = entry ? options.entries?.() ?? [] : [];
       const rank = records.findIndex((record) => entry && sameQuestionSnapshot(record, entry));
+      // A standalone bookmark has no directory rank. On the native timeline,
+      // allow a short settling window for previously unloaded history.
+      const unrankedNativeTarget = entry && !restoring && rank < 0 && view.nativeTimeline;
+      const quiet = manualScan ? boundary * 7 : unrankedNativeTarget ? boundary * 5 : boundary;
       let earliestKnown: number | undefined;
       let progressUntil = deadline;
       if (entry && !restoring) state({ busy: true, text: '正在加载并定位原消息…' });

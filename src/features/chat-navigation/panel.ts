@@ -1,6 +1,7 @@
 import type { PanelLayout } from './layout.ts';
 import type { QuestionSummary } from './types.ts';
 import type { HistoryState } from './history.ts';
+import { isStoredMessageKey, matchingBookmark } from './identity.ts';
 
 const CSS = `
   :host { all: initial; position: fixed; z-index: 1000; font: 13px/1.5 var(--page-font,ui-sans-serif,system-ui,sans-serif);
@@ -30,11 +31,23 @@ const CSS = `
   ol { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; flex: 0 1 auto;
     overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9995 transparent; }
   li + li { margin-top: 2px; }
-  .question { width: 100%; display: flex; text-align: start; padding: 8px 10px; border-radius: 10px; line-height: 20px; font-weight: 500; transition: background 120ms ease; }
+  .question-row { display: flex; align-items: center; }
+  .question { width: 100%; min-width: 0; display: flex; text-align: start; padding: 8px 10px; border-radius: 10px; line-height: 20px; font-weight: 500; transition: background 120ms ease; }
   .question:hover { background: var(--hover); }
   .question[aria-current="true"] { background: var(--selected); }
   .number { display: none; }
   .preview { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bookmark-toggle, .bookmark-filter { display: flex; align-items: center; justify-content: center; gap: 5px;
+    flex: none; border-radius: 7px; color: var(--muted); }
+  .bookmark-toggle { width: 28px; height: 30px; }
+  .bookmark-filter { align-self: flex-start; min-height: 25px; margin: 0 4px 4px; padding: 0 6px; font-size: 11px; }
+  .bookmark-filter svg { width: 13px; height: 13px; }
+  .bookmark-toggle:hover, .bookmark-filter:hover, .bookmark-filter[aria-pressed="true"] { background: var(--hover); color: inherit; }
+  .bookmark-toggle[aria-pressed="true"] { color: inherit; }
+  .bookmark-toggle[aria-pressed="true"] svg, .bookmark-filter[aria-pressed="true"] svg { fill: currentColor; }
+  .bookmark-toggle:disabled { opacity: .5; }
+  .preview-bookmark { position: absolute; top: 7px; inset-inline-end: 7px; }
+  .tooltip:has(.preview-bookmark:not([hidden])) .tooltip-number { margin-inline-end: 28px; }
   .empty { padding: 12px 10px; color: var(--muted); font-size: 12px; }
   .expand { display: grid; place-items: center; width: 36px; height: 36px; color: var(--muted); background: var(--surface); border-radius: 8px; }
   .rail { display: flex; flex-direction: column; max-height: inherit; width: 36px; }
@@ -60,9 +73,11 @@ const CSS = `
     color: var(--muted); font-size: 12px; background: var(--hover); }
   .scan-history:hover { color: inherit; background: var(--selected); }
   .scan-status { font-size: 11px; color: var(--muted); line-height: 17px; padding: 7px 3px 0; overflow-wrap: anywhere; }
-  .rail .scan-rail { display: grid; place-items: center; height: 26px; width: 36px; flex: none; border-radius: 6px; color: var(--muted); opacity: 0; }
-  .rail:hover .scan-rail, .rail:focus-within .scan-rail, .scan-rail[data-busy="true"], .scan-rail[data-error="true"] { opacity: 1; }
-  .scan-rail:hover { background: var(--hover); color: inherit; }
+  .rail :is(.scan-rail, .bookmark-rail) { display: grid; place-items: center; height: 26px; width: 36px; flex: none; border-radius: 6px; color: var(--muted); opacity: 0; }
+  .rail:is(:hover, :focus-within) :is(.scan-rail, .bookmark-rail), .scan-rail[data-busy="true"], .scan-rail[data-error="true"],
+  .bookmark-rail[aria-pressed="true"] { opacity: 1; }
+  .bookmark-rail[aria-pressed="true"] svg { fill: currentColor; }
+  .scan-rail:hover, .bookmark-rail:hover { background: var(--hover); color: inherit; }
   .tick:disabled, .question:disabled { cursor: progress; opacity: .65; }
   .control-hint { position: absolute; max-width: 240px; width: max-content; padding: 7px 10px;
     border: 1px solid #8882; border-radius: 8px; color: inherit; background: var(--surface);
@@ -86,8 +101,10 @@ function icon(document: Document, path: string): SVGSVGElement {
   svg.append(line); return svg;
 }
 const SIDEBAR_ICON = 'M9 4v16M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z';
+const BOOKMARK_ICON = 'm12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z';
 
-export function createQuestionPanel(document: Document, onJump: (key: string) => void, onCollapse: () => void, onScan: () => void = () => {}) {
+export function createQuestionPanel(document: Document, onJump: (key: string, fromBookmark?: boolean) => void,
+  onCollapse: () => void, onScan: () => void, onBookmark: (key: string, fromBookmark: boolean) => void) {
   const host = document.createElement('div');
   host.setAttribute('data-cge-question-navigation', '');
   host.hidden = true;
@@ -124,6 +141,12 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
   const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'clear';
   clear.append(icon(document, 'm7 7 10 10M17 7 7 17')); clear.title = '清除搜索'; clear.setAttribute('aria-label', '清除搜索');
   const count = document.createElement('span'); count.className = 'count'; count.setAttribute('aria-live', 'polite');
+  const bookmarkFilter = document.createElement('button'); bookmarkFilter.type = 'button'; bookmarkFilter.className = 'bookmark-filter';
+  bookmarkFilter.append(icon(document, BOOKMARK_ICON), '只看书签');
+  bookmarkFilter.setAttribute('aria-pressed', 'false'); bookmarkFilter.hidden = true;
+  const bookmarkRail = document.createElement('button'); bookmarkRail.type = 'button'; bookmarkRail.className = 'bookmark-rail';
+  bookmarkRail.append(icon(document, BOOKMARK_ICON)); bookmarkRail.title = '只看书签';
+  bookmarkRail.setAttribute('aria-label', '只看书签'); bookmarkRail.setAttribute('aria-pressed', 'false'); bookmarkRail.hidden = true;
   header.append(title, count, collapse);
   const list = document.createElement('ol'); list.setAttribute('aria-label', '当前会话已识别的问题');
   const rail = document.createElement('nav'); rail.className = 'rail'; rail.setAttribute('aria-label', '问题刻度导航');
@@ -132,7 +155,9 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
   const tooltipNumber = document.createElement('div'); tooltipNumber.className = 'tooltip-number';
   const tooltipText = document.createElement('div'); tooltipText.className = 'tooltip-text';
   const previewJump = document.createElement('button'); previewJump.type = 'button'; previewJump.className = 'preview-jump';
-  previewJump.append(tooltipNumber, tooltipText); tooltip.append(previewJump);
+  const previewBookmark = document.createElement('button'); previewBookmark.type = 'button'; previewBookmark.className = 'bookmark-toggle preview-bookmark';
+  previewBookmark.append(icon(document, BOOKMARK_ICON)); previewBookmark.hidden = true;
+  previewJump.append(tooltipNumber, tooltipText); tooltip.append(previewJump, previewBookmark);
   const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'expand'; expand.append(icon(document, SIDEBAR_ICON));
   expand.title = '展开问题导航'; expand.setAttribute('aria-label', '展开问题导航');
   expand.setAttribute('aria-expanded', 'false'); expand.setAttribute('aria-controls', 'question-panel');
@@ -147,6 +172,9 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
   scanRail.append(icon(document, 'M4 8V4m0 0h4M4 4l4 4M5 14a7 7 0 1 0 2-8M12 8v5l3 2'));
   scanRail.title = '扫描历史问题，结束后返回原阅读位置'; scanRail.setAttribute('aria-label', '扫描历史问题'); scanRail.addEventListener('click', onScan);
   let questions: readonly QuestionSummary[] = [];
+  let bookmarks: readonly QuestionSummary[] = [];
+  let bookmarksReady = false;
+  let onlyBookmarks = false;
   let mountedCount = 0;
   let busy = false;
   let canSeek = false;
@@ -158,12 +186,13 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
   let previewWidth = 0;
   let layoutHeight = 0;
   let previewTrigger: HTMLButtonElement | null = null;
-  let previewKey: string | null = null;
+  let previewDestination: { key: string; fromBookmark: boolean } | null = null;
   let hideTimer: number | undefined;
   const buttons = new Map<string, HTMLButtonElement>();
   const tickButtons = new Map<string, HTMLButtonElement>();
+  const bookmarkButtons = new Map<string, HTMLButtonElement>();
   function hidePreview(): void {
-    document.defaultView!.clearTimeout(hideTimer); hideTimer = undefined; previewKey = null;
+    document.defaultView!.clearTimeout(hideTimer); hideTimer = undefined; previewDestination = null;
     tooltip.hidden = true; tooltipNumber.textContent = ''; tooltipText.textContent = '';
     previewTrigger?.removeAttribute('aria-describedby'); previewTrigger = null;
   }
@@ -171,13 +200,25 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
   const keepPreview = () => { document.defaultView!.clearTimeout(hideTimer); hideTimer = undefined; };
   tooltip.addEventListener('pointerenter', keepPreview); tooltip.addEventListener('pointerleave', deferHide);
   tooltip.addEventListener('focusin', keepPreview); tooltip.addEventListener('focusout', deferHide);
-  previewJump.addEventListener('click', () => { const key = previewKey; hidePreview(); if (key && (!busy || canSeek)) onJump(key); });
+  previewJump.addEventListener('click', () => {
+    const destination = previewDestination;
+    hidePreview();
+    if (destination && (!busy || canSeek)) onJump(destination.key, destination.fromBookmark);
+  });
+  previewBookmark.addEventListener('click', () => {
+    const destination = previewDestination;
+    if (destination && (!busy || canSeek)) onBookmark(destination.key, destination.fromBookmark);
+  });
   const outside = (event: Event) => { if (!event.composedPath().includes(host)) { hidePreview(); hideHint(); } };
   document.addEventListener('pointerdown', outside);
-  function showPreview(button: HTMLButtonElement, question: QuestionSummary): void {
+  function showPreview(button: HTMLButtonElement, question: QuestionSummary, bookmarkKey?: string): void {
     hidePreview();
     if (host.hidden || previewWidth < 120 || (busy && !canSeek)) return;
-    previewKey = question.key;
+    previewDestination = { key: bookmarkKey ?? question.key, fromBookmark: bookmarkKey !== undefined };
+    const saved = bookmarkKey !== undefined || !!matchingBookmark(question, bookmarks);
+    previewBookmark.hidden = !bookmarksReady || !(saved || (isStoredMessageKey(question.key) && !question.missingFromScan));
+    previewBookmark.setAttribute('aria-pressed', String(saved));
+    previewBookmark.setAttribute('aria-label', `书签：${question.preview}`);
     tooltipNumber.textContent = question.preview;
     tooltipText.textContent = question.missingFromScan ? '最近一次完整扫描未找到这条缓存记录。' : question.tooltip;
     previewJump.setAttribute('aria-label', `跳转到问题 ${question.order}：${question.preview}`);
@@ -186,31 +227,40 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
     tooltip.hidden = false; button.setAttribute('aria-describedby', tooltip.id); previewTrigger = button;
   }
   function render(): void {
-    const focused = (shadow.activeElement as HTMLElement | null)?.dataset.questionKey;
-    const tickFocused = shadow.activeElement?.classList.contains('tick');
+    const fromPreview = shadow.activeElement === previewBookmark;
+    const focusedElement = fromPreview ? previewTrigger : shadow.activeElement as HTMLElement | null;
+    const focused = focusedElement?.dataset.questionKey;
+    const tickFocused = focusedElement?.classList.contains('tick');
+    const bookmarkFocused = !fromPreview && focusedElement?.classList.contains('bookmark-toggle');
     hidePreview();
     buttons.clear();
     tickButtons.clear();
+    bookmarkButtons.clear();
+    const rows = onlyBookmarks
+      ? bookmarks.map((bookmark) => ({ question: matchingBookmark(bookmark, questions) ?? bookmark, bookmark }))
+      : questions.map((question) => ({ question, bookmark: matchingBookmark(question, bookmarks) }));
     const tickFragment = document.createDocumentFragment();
-    for (const question of questions) {
+    for (const { question, bookmark } of rows) {
       const item = document.createElement('li');
+      const bookmarkKey = onlyBookmarks ? bookmark?.key : undefined;
       const tick = document.createElement('button'); tick.type = 'button'; tick.className = 'tick';
       tick.dataset.questionKey = question.key; tick.disabled = busy && !canSeek;
       tick.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
       tick.setAttribute('aria-current', String(question.key === active));
-      tick.addEventListener('pointerenter', () => showPreview(tick, question));
+      tick.addEventListener('pointerenter', () => showPreview(tick, question, bookmarkKey));
       tick.addEventListener('pointerleave', deferHide);
-      tick.addEventListener('focus', () => showPreview(tick, question));
+      tick.addEventListener('focus', () => showPreview(tick, question, bookmarkKey));
       tick.addEventListener('blur', deferHide);
-      tick.addEventListener('click', () => { hidePreview(); onJump(question.key); });
+      tick.addEventListener('click', () => { hidePreview(); onJump(bookmarkKey ?? question.key, bookmarkKey !== undefined); });
       item.append(tick); tickFragment.append(item); tickButtons.set(question.key, tick);
     }
     ticks.replaceChildren(tickFragment);
     const query = input.value.trim().toLocaleLowerCase();
-    const filtered = questions.filter((question) => question.searchText.toLocaleLowerCase().includes(query));
+    const filtered = rows.filter(({ question }) => question.searchText.toLocaleLowerCase().includes(query));
     const fragment = document.createDocumentFragment();
-    for (const question of filtered) {
-      const item = document.createElement('li');
+    for (const { question, bookmark } of filtered) {
+      const item = document.createElement('li'); item.className = 'question-row';
+      const bookmarkKey = onlyBookmarks ? bookmark?.key : undefined;
       const button = document.createElement('button'); button.type = 'button'; button.className = 'question';
       button.dataset.questionKey = question.key; button.disabled = busy && !canSeek;
       button.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
@@ -219,39 +269,73 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
       number.setAttribute('aria-hidden', 'true');
       const preview = document.createElement('span'); preview.className = 'preview'; preview.textContent = question.preview;
       button.append(number, preview);
-      button.addEventListener('pointerenter', () => showPreview(button, question));
+      button.addEventListener('pointerenter', () => showPreview(button, question, bookmarkKey));
       button.addEventListener('pointerleave', deferHide);
-      button.addEventListener('focus', () => showPreview(button, question));
+      button.addEventListener('focus', () => showPreview(button, question, bookmarkKey));
       button.addEventListener('blur', deferHide);
-      button.addEventListener('click', () => { hidePreview(); onJump(question.key); });
-      item.append(button); fragment.append(item); buttons.set(question.key, button);
+      button.addEventListener('click', () => { hidePreview(); onJump(bookmarkKey ?? question.key, bookmarkKey !== undefined); });
+      item.append(button);
+      if (bookmarksReady && (bookmark || (isStoredMessageKey(question.key) && !question.missingFromScan))) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button'; toggle.className = 'bookmark-toggle'; toggle.dataset.questionKey = question.key;
+        toggle.append(icon(document, BOOKMARK_ICON));
+        toggle.setAttribute('aria-label', `书签：${question.preview}`);
+        toggle.setAttribute('aria-pressed', String(!!bookmark)); toggle.disabled = busy && !canSeek;
+        toggle.addEventListener('click', () => onBookmark(bookmarkKey ?? question.key, bookmarkKey !== undefined));
+        item.append(toggle); bookmarkButtons.set(question.key, toggle);
+      }
+      fragment.append(item); buttons.set(question.key, button);
     }
     if (!filtered.length) {
       const empty = document.createElement('li'); empty.className = 'empty';
-      empty.textContent = query ? '没有匹配的问题' : '当前没有已渲染的用户问题'; fragment.append(empty);
+      empty.textContent = onlyBookmarks ? query ? '没有匹配的书签' : '还没有收藏问题'
+        : query ? '没有匹配的问题' : '当前没有已渲染的用户问题';
+      fragment.append(empty);
     }
     list.replaceChildren(fragment);
-    count.textContent = query ? `${filtered.length} / ${questions.length}` : String(questions.length);
-    count.setAttribute('aria-label', query ? `匹配 ${filtered.length} 条，共 ${questions.length} 条已识别问题` : `${questions.length} 条已识别问题`);
+    const label = onlyBookmarks ? '书签' : '已识别问题';
+    count.textContent = query ? `${filtered.length} / ${rows.length}` : String(rows.length);
+    count.setAttribute('aria-label', query ? `匹配 ${filtered.length} 条，共 ${rows.length} 条${label}` : `${rows.length} 条${label}`);
     count.title = `已识别 ${questions.length} 条，当前挂载 ${mountedCount} 条`;
     clear.disabled = input.value.length === 0;
-    if (focused) (tickFocused ? tickButtons : buttons).get(focused)?.focus({ preventScroll: true });
+    if (focused) {
+      const restore = bookmarkFocused ? bookmarkButtons.get(focused) ?? bookmarkFilter
+        : (tickFocused ? tickButtons : buttons).get(focused) ?? (fromPreview ? collapsed ? bookmarkRail : bookmarkFilter : undefined);
+      restore?.focus({ preventScroll: true });
+    }
   }
+  function toggleBookmarkFilter(): void {
+    onlyBookmarks = !onlyBookmarks;
+    for (const button of [bookmarkFilter, bookmarkRail]) button.setAttribute('aria-pressed', String(onlyBookmarks));
+    list.scrollTop = 0;
+    ticks.scrollTop = 0;
+    render();
+  }
+  bookmarkFilter.addEventListener('click', toggleBookmarkFilter);
+  bookmarkRail.addEventListener('click', toggleBookmarkFilter);
   input.addEventListener('input', render);
   clear.addEventListener('click', () => { input.value = ''; render(); input.focus(); });
   ticks.addEventListener('scroll', hidePreview);
   list.addEventListener('scroll', hidePreview);
   shadow.addEventListener('keydown', (event) => { if ((event as KeyboardEvent).key === 'Escape') { hidePreview(); hideHint(); } });
   search.append(icon(document, 'm16 16 4 4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z'), input, clear);
-  footer.append(scan, scanStatus); panel.append(header, search, list, footer);
-  rail.append(expand, scanRail, ticks);
-  for (const button of [collapse, expand, clear, scanRail]) attachHint(button);
+  footer.append(scan, scanStatus); panel.append(header, search, bookmarkFilter, list, footer);
+  rail.append(expand, scanRail, bookmarkRail, ticks);
+  for (const button of [collapse, expand, clear, scanRail, bookmarkRail]) attachHint(button);
   shadow.append(style, panel, rail, tooltip, controlHint); document.body.append(host);
   return {
     host,
     setQuestions(next: readonly QuestionSummary[], resetSearch = false, mounted = next.length): void {
       questions = next; mountedCount = mounted;
       if (resetSearch) { input.value = ''; active = null; }
+      render();
+    },
+    setBookmarks(next: readonly QuestionSummary[], ready: boolean): void {
+      bookmarks = next; bookmarksReady = ready;
+      if (!ready) onlyBookmarks = false;
+      for (const button of [bookmarkFilter, bookmarkRail]) {
+        button.hidden = !ready; button.setAttribute('aria-pressed', String(onlyBookmarks));
+      }
       render();
     },
     setHistoryState(state: HistoryState): void {
@@ -264,7 +348,7 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
       scanRail.setAttribute('aria-label', busy ? '停止并返回原位置' : '扫描历史问题');
       panel.setAttribute('aria-busy', String(busy));
       if (busy) hidePreview();
-      for (const button of [...buttons.values(), ...tickButtons.values()]) button.disabled = busy && !canSeek;
+      for (const button of [...buttons.values(), ...tickButtons.values(), ...bookmarkButtons.values()]) button.disabled = busy && !canSeek;
     },
     setActive(key: string | null): void {
       active = key;
@@ -299,6 +383,6 @@ export function createQuestionPanel(document: Document, onJump: (key: string) =>
     },
     setTheme(dark: boolean): void { host.dataset.theme = dark ? 'dark' : 'light'; },
     setFontFamily(family: string): void { if (family) host.style.setProperty('--page-font', family); },
-    dispose(): void { hidePreview(); hideHint(); document.removeEventListener('pointerdown', outside); questions = []; input.value = ''; buttons.clear(); tickButtons.clear(); list.replaceChildren(); ticks.replaceChildren(); host.remove(); },
+    dispose(): void { hidePreview(); hideHint(); document.removeEventListener('pointerdown', outside); questions = []; bookmarks = []; input.value = ''; buttons.clear(); tickButtons.clear(); bookmarkButtons.clear(); list.replaceChildren(); ticks.replaceChildren(); host.remove(); },
   };
 }

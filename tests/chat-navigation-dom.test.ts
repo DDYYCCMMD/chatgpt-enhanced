@@ -4,6 +4,7 @@ import type { TestContext } from 'node:test';
 import { enableChatNavigation } from '../src/features/chat-navigation/index.ts';
 import { chatNavigationStatus } from '../src/features/chat-navigation/status.ts';
 import { NAVIGATION_BACKUP_SETTING } from '../src/storage/navigation-backup.ts';
+import { NAVIGATION_BOOKMARK_PREFIX } from '../src/storage/navigation-bookmarks.ts';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { createFeatureController } from '../src/shared/feature.ts';
@@ -65,6 +66,92 @@ test('opt-in backups restore earlier questions when a new navigation lifecycle m
   const stopAgain = enableChatNavigation(s.document, s.window); t.after(() => { stopAgain(); s.dom.window.close(); });
   await settleNavigation();
   assert.equal(chatNavigationStatus(s.document).questions, 5);
+});
+
+test('bookmarks work with directory backups off and seek to the original duplicate question after reopening', async (t) => {
+  let stopAgain = () => {};
+  t.after(() => stopAgain());
+  const s = setup(t);
+  await settleNavigation();
+  const secondStar = s.shadow().querySelectorAll<HTMLButtonElement>('.bookmark-toggle')[1]!;
+  secondStar.click();
+  await settleNavigation();
+  const storedKey = `${NAVIGATION_BOOKMARK_PREFIX}${FIRST_CONVERSATION}.message:id:user-2`;
+  assert.deepEqual(Object.keys(s.storage.values), [storedKey]);
+  const stored = s.storage.values[storedKey] as Record<string, unknown>;
+  assert.equal(stored.key, 'message:id:user-2');
+  assert.equal(Object.hasOwn(stored, 'searchText'), false);
+  assert.equal(JSON.stringify(stored).includes('ASSISTANT MUST NOT ENTER'), false);
+  assert.equal(s.scrolls.length, 0);
+
+  s.stop();
+  const turn = s.document.getElementById('turn-2')!;
+  const next = turn.nextSibling;
+  const parent = turn.parentElement!;
+  turn.remove();
+  const move = s.scrollArea.scrollTo;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    move(options);
+    if (!turn.isConnected && options.top === 452) parent.insertBefore(turn, next);
+  }) as typeof s.scrollArea.scrollTo;
+  stopAgain = enableChatNavigation(s.document, s.window);
+  await settleNavigation();
+  s.shadow().querySelector<HTMLButtonElement>('.expand')!.click();
+  const filter = s.shadow().querySelector<HTMLButtonElement>('.bookmark-filter')!;
+  filter.click();
+  assert.equal(filter.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(s.questions().map((button) => button.dataset.questionKey), ['message:id:user-2']);
+  s.questions()[0]!.click();
+  assert.equal(s.scrollArea.scrollTop, 452);
+  assert.equal(turn.isConnected, true);
+  s.shadow().querySelector<HTMLButtonElement>('.bookmark-toggle')!.focus();
+  s.shadow().querySelector<HTMLButtonElement>('.bookmark-toggle')!.click();
+  await settleNavigation();
+  assert.equal(Object.hasOwn(s.storage.values, storedKey), false);
+  assert.match(s.shadow().querySelector('.empty')!.textContent!, /还没有收藏问题/);
+  assert.equal(s.shadow().activeElement, filter);
+});
+
+test('a saved bookmark stays removable after editing and is scoped to its conversation', async (t) => {
+  const s = setup(t);
+  await settleNavigation();
+  s.shadow().querySelector<HTMLButtonElement>('.bookmark-toggle')!.click();
+  await settleNavigation();
+  s.document.getElementById('user-1')!.textContent = 'Edited user message with the same ID';
+  await settleNavigation();
+  s.shadow().querySelector<HTMLButtonElement>('.bookmark-filter')!.click();
+  assert.match(s.questions()[0]!.textContent!, /重复的问题/);
+  s.questions()[0]!.click();
+  assert.equal(s.scrolls.length, 0);
+  assert.match(s.shadow().querySelector('.scan-status')!.textContent!, /书签对应的原问题已变化/);
+  s.dom.window.history.pushState({}, '', `/c/${SECOND_CONVERSATION}`);
+  s.window.dispatchEvent(new s.dom.window.PopStateEvent('popstate'));
+  s.document.getElementById('thread')!.dataset.conversationId = SECOND_CONVERSATION;
+  await settleNavigation();
+  const filter = s.shadow().querySelector<HTMLButtonElement>('.bookmark-filter')!;
+  assert.equal(filter.getAttribute('aria-pressed'), 'false');
+  filter.click();
+  assert.equal(s.questions().length, 0);
+  assert.match(s.shadow().querySelector('.empty')!.textContent!, /还没有收藏问题/);
+});
+
+test('the compact rail can bookmark a question from its preview and filter its ticks', async (t) => {
+  const s = setup(t, false, true);
+  s.setColumnLeft(340);
+  s.window.dispatchEvent(new s.dom.window.Event('resize'));
+  await settleNavigation();
+  const ticks = () => [...s.shadow().querySelectorAll<HTMLButtonElement>('.tick')];
+  assert.equal(s.shadow().querySelector<HTMLButtonElement>('.expand')!.disabled, true);
+  ticks()[1]!.dispatchEvent(new s.dom.window.Event('pointerenter'));
+  const star = s.shadow().querySelector<HTMLButtonElement>('.preview-bookmark')!;
+  assert.equal(star.hidden, false);
+  star.click();
+  await settleNavigation();
+  s.shadow().querySelector<HTMLButtonElement>('.bookmark-rail')!.click();
+  assert.deepEqual(ticks().map((tick) => tick.dataset.questionKey), ['message:id:user-2']);
+  assert.equal(s.scrolls.length, 0);
+  ticks()[0]!.click();
+  assert.equal(s.scrollArea.scrollTop, 452);
 });
 
 test('navigation uses the page font and a styled scan hint instead of the browser native title', async (t) => {
@@ -430,7 +517,7 @@ test('feature controller keeps real Sidebar Colors independent through navigatio
   controller.apply({ projectColors: false, chatColors: false, codexCloudColors: false, chatNavigation: true }); await settleNavigation();
   assert.equal(s.document.querySelectorAll('[data-cge-question-navigation]').length, 1);
   assert.equal(s.document.querySelector('[data-cge-project-color]'), null);
-  assert.equal(storage.listeners.size, 1); // Navigation's independent opt-in backup preference observer.
+  assert.equal(storage.listeners.size, 2); // Navigation's backup and bookmark observers.
   controller.dispose();
 });
 

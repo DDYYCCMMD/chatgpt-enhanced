@@ -1,4 +1,5 @@
 import type { IndexedQuestion } from '../features/chat-navigation/types.ts';
+import { isStoredMessageKey } from '../features/chat-navigation/identity.ts';
 
 export const NAVIGATION_BACKUP_SETTING = 'settings.v1.navigationBackup';
 const EPOCH = 'navigation.backup.epoch.v1';
@@ -8,22 +9,26 @@ const MAX_CONVERSATIONS = 8;
 const validRoute = (id: string) => /^[a-z0-9-]{1,128}$/i.test(id);
 
 interface RecordValue { version: 1; updated: number; entries: IndexedQuestion[] }
+export function parseStoredQuestion(entry: unknown, order: number): IndexedQuestion | undefined {
+  if (!entry || typeof entry !== 'object') return;
+  const row = entry as Partial<IndexedQuestion>;
+  if (!isStoredMessageKey(row.key) || typeof row.preview !== 'string' || row.preview.length > 180
+    || typeof row.tooltip !== 'string' || row.tooltip.length > 720 || !Number.isFinite(row.position) || row.position! < 0) return;
+  const identityKeys = Array.isArray(row.identityKeys) ? row.identityKeys.slice(0, 6).filter(isStoredMessageKey) : [];
+  return { key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order,
+    ...(row.missingFromScan === true ? { missingFromScan: true as const } : {}) };
+}
+
 export function validateNavigationBackup(value: unknown): IndexedQuestion[] {
   if (!value || typeof value !== 'object') return [];
   const record = value as Partial<RecordValue>;
   if (record.version !== 1 || !Number.isFinite(record.updated) || !Array.isArray(record.entries)) return [];
   const seen = new Set<string>();
   const valid = record.entries.flatMap((entry: unknown) => {
-    if (!entry || typeof entry !== 'object') return [];
-    const row = entry as Partial<IndexedQuestion>;
-    if (typeof row.key !== 'string' || !/^message:(?:id|turn|turn-key):.{1,220}$/.test(row.key)
-      || seen.has(row.key) || typeof row.preview !== 'string' || row.preview.length > 180
-      || typeof row.tooltip !== 'string' || row.tooltip.length > 720 || !Number.isFinite(row.position) || row.position! < 0) return [];
+    const row = parseStoredQuestion(entry, seen.size + 1);
+    if (!row || seen.has(row.key)) return [];
     seen.add(row.key);
-    const identityKeys = Array.isArray(row.identityKeys) ? row.identityKeys.slice(0, 6).filter((key): key is string =>
-      typeof key === 'string' && /^message:(?:id|turn|turn-key):.{1,220}$/.test(key)) : [];
-    return [{ key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order: seen.size,
-      ...(row.missingFromScan === true ? { missingFromScan: true as const } : {}) }];
+    return [row];
   });
   if (valid.length <= MAX_ENTRIES) return valid;
   const found = valid.filter((entry) => !entry.missingFromScan);

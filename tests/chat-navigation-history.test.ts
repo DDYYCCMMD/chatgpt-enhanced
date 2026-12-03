@@ -184,6 +184,31 @@ test('a quiet local top showing later known messages waits for older target load
   assert.match(s.states.at(-1)!.text, /已定位/);
 });
 
+test('an unranked native bookmark waits for the older batch before leaving the local top', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, boundaryMs: 35, orderGuide: false });
+  await s.history.scan();
+  const entry = s.index.get('message:turn-key:m0')!;
+  entry.position = 2500;
+  const oldest = s.model.shift()!;
+  s.scrollArea.setAttribute('data-app-action-timeline-scroll', '');
+  s.render(); s.refresh();
+  const move = s.scrollArea.scrollTo;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    move(options);
+    if (options.top !== 0 || timer) return;
+    timer = setTimeout(() => {
+      if (s.scrollArea.scrollTop !== 0) return;
+      s.model.unshift(oldest);
+      s.render();
+    }, 90);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => clearTimeout(timer));
+  await s.history.seek(entry.key);
+  assert.deepEqual(s.resolved, [entry.key]);
+  assert.equal(s.scrollArea.scrollTop, 84);
+});
+
 test('an incorrect end-distance probe falls back to original coordinates and never selects a neighbour', async (t) => {
   const s = setup(t); await s.history.scan();
   s.setScrollHeight(7200); s.refresh(); // New content below, not a prefix rebase.

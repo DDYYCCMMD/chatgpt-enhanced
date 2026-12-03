@@ -145,6 +145,7 @@ export function createQuestionIndex(window: Window, limit = 2000) {
     },
     get size() { return entries.size; },
     get full() { return entries.size >= limit; },
+    isRetired: (key: string) => retired.has(key),
     clear(): void { entries.clear(); retired.clear(); order = []; previousWindow = []; previousTop = 0; previousTargets = new WeakMap(); },
   };
 }

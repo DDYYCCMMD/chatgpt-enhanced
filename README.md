@@ -63,6 +63,12 @@ In the extension popup, enable **本地备份问题目录** under **历史导航
 
 Backups hold up to eight conversations and 300 valid entries per conversation. For a longer directory, the backup keeps the earliest 150 and latest 150 questions in order. The page session can still retain middle entries, and scanning can rediscover them after reopening. Old conversations are evicted when this limit is exceeded. DOM-reference-only keys and positional test IDs are not backed up. Turning the toggle off stops backup reads/writes but retains existing backups. **关闭并清除所有目录备份** turns it off and removes all backup records; live in-memory navigation and Project/Chat Colors remain independent. After enabling, the current known directory is saved automatically. Settings, previews and identifiers stay inside this extension's local Chrome profile storage; no backend is used.
 
+## Bookmark questions
+
+Click the star next to a question in the expanded navigation list, or in the preview beside a compact tick. Use **只看书签** to show saved questions and click a row or tick to return to its original message. Click its star again to remove the bookmark.
+
+Bookmarks save a stable message identifier, a bounded question preview, and a scroll hint in local Chrome storage. They are scoped to their conversation and persist independently of the optional directory backup. Jumping to a bookmark uses the same identity and preview checks as ordinary navigation. Older messages may need to load first. A bookmark whose message has changed can still be removed from the filtered list.
+
 ## Use Project Colors and Chat Colors
 
 1. Enable **Project Colors**, **Chat Colors**, or both in the popup. Chat Navigation is independent.
