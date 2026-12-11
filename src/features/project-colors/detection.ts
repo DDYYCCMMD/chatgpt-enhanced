@@ -78,6 +78,11 @@ export function discoverProjects(root: HTMLElement): SidebarRow[] {
   }
   return [...rows].map(([element, id]) => {
     const header = primary.get(element);
-    return header ? { element, id, primary: header } : { element, id };
+    const container = element.closest<HTMLElement>('[data-sidebar-project-container-id]')
+      ?? element.closest<HTMLElement>('[data-project-id]');
+    // Container metadata follows the project even when its header and chats are siblings.
+    const projectContainer = container && container !== root && root.contains(container) && metadataId(container) === id
+      ? container : undefined;
+    return { element, id, ...(header && { primary: header }), ...(projectContainer && { projectContainer }) };
   });
 }

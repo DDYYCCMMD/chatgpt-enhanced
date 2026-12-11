@@ -4,6 +4,7 @@ import type { ColorMap } from './palette.ts';
 import type { ColorKind, SidebarRow } from './types.ts';
 import { rowAtTarget } from './dom.ts';
 import { createColorMenu } from './menu.ts';
+import { createSidebarColorFilter } from './filter.ts';
 import { createHighlightRenderer } from './highlights.ts';
 import { watchSidebar } from './sidebar.ts';
 import type { LastContext } from '../page-status.ts';
@@ -30,14 +31,21 @@ const MENU_LABEL: Record<ColorKind, string> = {
   'codex-cloud': 'Codex Cloud color',
 };
 
-// One delegation listener, menu, and sidebar watcher per document.
+// One delegation listener, menu, filter, and sidebar watcher per document.
 const hosts = new WeakMap<Document, ReturnType<typeof createHost>>();
 
 function createHost(document: Document, window: Window) {
   const states = new Map<ColorKind, State>();
   const menu = createColorMenu(document, window);
+  const filter = createSidebarColorFilter(document);
   let menuTarget: { state: State; row: SidebarRow } | undefined;
   let lastContext: LastContext = 'none';
+
+  function renderFilter(roots: HTMLElement[]): void {
+    filter.render(roots, [...states.values()].filter((state) => state.ready)
+      .flatMap(({ rows, colors }) => rows.map((row) => ({ ...row, color: colors[row.id] }))));
+  }
+
   function refresh(state: State, roots: HTMLElement[]): void {
     const rows = roots.flatMap(state.adapter.discover);
     if (menuTarget?.state === state) {
@@ -54,6 +62,7 @@ function createHost(document: Document, window: Window) {
   }
   const watcher = watchSidebar(document, window, (roots) => {
     for (const state of states.values()) refresh(state, roots);
+    renderFilter(roots);
   });
 
   function onContextMenu(event: MouseEvent): void {
@@ -89,12 +98,14 @@ function createHost(document: Document, window: Window) {
         if (color) state.colors[row.id] = color;
         else delete state.colors[row.id];
         state.renderer.renderHighlights(state.rows, state.colors);
+        renderFilter(watcher.roots());
         try { await state.adapter.store.save(row.id, color); }
         catch (error) {
           if (state.active) {
             if (previous) state.colors[row.id] = previous;
             else delete state.colors[row.id];
             state.renderer.renderHighlights(state.rows, state.colors);
+            renderFilter(watcher.roots());
           }
           throw error;
         }
@@ -116,6 +127,7 @@ function createHost(document: Document, window: Window) {
         current.colors = colors;
         current.ready = true;
         renderer.renderHighlights(current.rows, colors);
+        renderFilter(watcher.roots());
       }, () => console.warn(`[ChatGPT Enhanced] ${adapter.kind} colors could not be loaded. Toggle the feature to retry.`));
       current.dispose = () => {
         current.active = false;
@@ -126,6 +138,7 @@ function createHost(document: Document, window: Window) {
       };
       states.set(adapter.kind, current);
       refresh(current, watcher.roots());
+      renderFilter(watcher.roots());
     }
     const current = state;
     let disposed = false;
@@ -136,10 +149,10 @@ function createHost(document: Document, window: Window) {
       current.dispose();
       states.delete(adapter.kind);
       if (!states.size) {
-        watcher.dispose(); menu.close();
+        watcher.dispose(); menu.close(); filter.dispose();
         window.removeEventListener('contextmenu', onContextMenu, true);
         hosts.delete(document);
-      }
+      } else renderFilter(watcher.roots());
     };
   }
   return { register, status: () => ({

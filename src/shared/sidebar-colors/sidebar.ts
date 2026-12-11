@@ -3,9 +3,10 @@ import { MAIN_SELECTOR, MESSAGE_SELECTOR, PROJECT_METADATA_SELECTOR } from './do
 
 export const SIDEBAR_SELECTOR = '#stage-sidebar, #stage-slideover-sidebar, #sidebar, #history, [data-sidebar], [data-testid="sidebar"], [data-testid="sidebar-navigation"], [data-testid="sidebar-container"], nav[aria-label="Chat history"]';
 const SEMANTIC_ROOTS = 'aside, nav, [role="navigation"]';
+export const SIDEBAR_REGION_SELECTOR = `${SIDEBAR_SELECTOR}, ${SEMANTIC_ROOTS}`;
 
 export function findSidebars(document: Document): HTMLElement[] {
-  const roots = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR_SELECTOR}, ${SEMANTIC_ROOTS}`)]
+  const roots = [...document.querySelectorAll<HTMLElement>(SIDEBAR_REGION_SELECTOR)]
     .filter((root) => !root.closest(MESSAGE_SELECTOR))
     .filter((root) => !root.querySelector(MESSAGE_SELECTOR))
     .filter((root) => root.matches(SIDEBAR_SELECTOR) || (!root.closest(MAIN_SELECTOR) && (root.querySelector(

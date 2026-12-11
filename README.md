@@ -82,6 +82,12 @@ Bookmarks save a stable message identifier, a bounded question preview, and a sc
 2. Right-click any supported Project, Chat, or Codex Cloud row and click the saved name under **Favorites** to apply its color immediately. The same device-local favorites are available in all three menus and survive reloads.
 3. Open **Manage favorites…** to rename or delete an entry. Existing sidebar highlights keep their applied color. **Reset to default** clears the row's color and keeps the favorite.
 
+### Filter the sidebar by color
+
+Once a recognized sidebar row has a color, a row of swatches appears at the top of the sidebar. Click a swatch to show matching Projects, Chats, and Codex Cloud entries for the enabled color features. Presets and custom HEX values with the same color share a swatch. A matching chat inside a Project keeps its Project header visible.
+
+Click **全部** (All) to restore the list in its original order. The filter uses the rows ChatGPT has rendered and leaves native expansion controls in their current state. Clear the filter and expand a collapsed Project if you need to find chats ChatGPT has yet to render. Filter selection is kept on the current page and resets on refresh.
+
 Direct right-click opens the color menu on a reliably identified Project/Chat whose color feature is enabled. No modifier key is required. Native three-dot controls, unrecognized items, disabled features, and other page areas keep their original behavior. Click outside or press Escape to dismiss. Keyboard context-menu opening depends on Chrome and the native row. In the preset menu, arrows/Home/End navigate, Enter/Space selects, and Tab closes it. In the custom editor, Tab moves between controls. A failed save rolls back the highlight and displays a retry message.
 
 Sidebar Colors does not handle host left-click events, so normal sidebar navigation stays native. Chat Navigation handles only its own panel controls. Nested three-dot/menu controls and unrecognized items keep native context behavior. There is one shared context listener, one menu, and one sidebar watcher across the color features.
@@ -194,7 +200,7 @@ src/content/                    Content entry and existing lifecycle
 src/features/project-colors/    Project-specific identity/detection and adapter
 src/features/chat-colors/       Chat-specific identity/detection and adapter
 src/features/chat-navigation/   Discovery, previews, panel/layout, scrolling, active tracking, lifecycle
-src/shared/sidebar-colors/      Palette, menu, rendering, sidebar watcher, shared lifecycle
+src/shared/sidebar-colors/      Palette, menu, filter, rendering, sidebar watcher, shared lifecycle
 src/storage/                    Toggle settings, namespaced row colors, and local favorite colors
 src/popup/                      Independent feature toggles
 scripts/                        Vite build orchestration
