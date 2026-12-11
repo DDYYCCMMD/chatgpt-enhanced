@@ -76,6 +76,12 @@ Bookmarks save a stable message identifier, a bounded question preview, and a sc
 3. Select a preset to apply it immediately. For any other color, choose **Custom color…**, use Chrome's color picker or enter a six-digit HEX value such as `#3366CC`, then select **Apply**. **Cancel** returns to the presets. **Reset to default** removes only that item's preference. Normal chats and conversations rendered inside Projects are supported when stable conversation URLs are present.
 4. Color changes happen in the sidebar, without popup interaction or CSS editing. Disabling either feature removes its highlights and context behavior but keeps saved colors. Re-enabling restores them without changing the other feature.
 
+### Favorite colors
+
+1. Right-click a supported row and choose **Custom color…**. Pick a color or enter its HEX value, then select **Save as favorite…**, name it, and click **Save**. The editor starts with the row's current color when it has one, so you can also save a preset you already applied.
+2. Right-click any supported Project, Chat, or Codex Cloud row and click the saved name under **Favorites** to apply its color immediately. The same device-local favorites are available in all three menus and survive reloads.
+3. Open **Manage favorites…** to rename or delete an entry. Existing sidebar highlights keep their applied color. **Reset to default** clears the row's color and keeps the favorite.
+
 Direct right-click opens the color menu on a reliably identified Project/Chat whose color feature is enabled. No modifier key is required. Native three-dot controls, unrecognized items, disabled features, and other page areas keep their original behavior. Click outside or press Escape to dismiss. Keyboard context-menu opening depends on Chrome and the native row. In the preset menu, arrows/Home/End navigate, Enter/Space selects, and Tab closes it. In the custom editor, Tab moves between controls. A failed save rolls back the highlight and displays a retry message.
 
 Sidebar Colors does not handle host left-click events, so normal sidebar navigation stays native. Chat Navigation handles only its own panel controls. Nested three-dot/menu controls and unrecognized items keep native context behavior. There is one shared context listener, one menu, and one sidebar watcher across the color features.
@@ -189,7 +195,7 @@ src/features/project-colors/    Project-specific identity/detection and adapter
 src/features/chat-colors/       Chat-specific identity/detection and adapter
 src/features/chat-navigation/   Discovery, previews, panel/layout, scrolling, active tracking, lifecycle
 src/shared/sidebar-colors/      Palette, menu, rendering, sidebar watcher, shared lifecycle
-src/storage/                    Toggle settings and generic namespaced color store
+src/storage/                    Toggle settings, namespaced row colors, and local favorite colors
 src/popup/                      Independent feature toggles
 scripts/                        Vite build orchestration
 tests/                          Storage/DOM regression fixtures and diagnostics tests

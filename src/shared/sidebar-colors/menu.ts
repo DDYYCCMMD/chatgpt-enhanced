@@ -1,5 +1,6 @@
 import { COLORS, COLOR_LABELS, COLOR_RGB, colorToHex, parseHexColor } from './palette.ts';
 import type { Color } from './palette.ts';
+import { colorSwatch, createFavoriteEditor } from './favorites.ts';
 
 const MENU_CSS = `
   :host { all: initial; color-scheme: light dark; font: 13px/1.5 var(--page-font, ui-sans-serif, system-ui, sans-serif);
@@ -19,6 +20,16 @@ const MENU_CSS = `
   button[data-color="default"] .swatch { box-sizing: border-box; border: 1px solid var(--muted); }
   button:is([aria-checked="true"], [aria-current="true"])::after { content: '✓'; margin-inline-start: auto; }
   .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  button:disabled { opacity: .55; cursor: default; }
+  .favorite-group { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+  .favorite-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .favorite-empty { margin: 6px 0; color: var(--muted); }
+  .favorite-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .favorite-row > div, .favorite-editor label > span { display: flex; min-width: 0; gap: 7px; align-items: center; }
+  .favorite-row > div { width: 100%; font-weight: 600; }
+  .favorite-row > div > span:last-child { overflow-wrap: anywhere; }
+  .favorite-row button { width: auto; padding: 4px 8px; color: var(--muted); font-size: 12px; }
+  .save-favorite { margin-top: 4px; padding-inline: 4px; color: var(--muted); font-size: 12px; }
   [data-color="custom"] .swatch { background: conic-gradient(#f04458, #f4bc32, #16b788, #3277e9, #a65ad7, #f04458); }
   ${COLORS.map((color) => `[data-color="${color}"] .swatch { background: rgb(${COLOR_RGB[color]}); }`).join('\n')}
   [hidden] { display: none !important; }
@@ -90,9 +101,12 @@ export function createColorMenu(document: Document, window: Window) {
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     status.hidden = true;
-    const buttons: HTMLButtonElement[] = [];
     const openedHost = host;
     const choices = document.createElement('div');
+    const favoriteGroup = document.createElement('div');
+    favoriteGroup.className = 'favorite-group';
+    favoriteGroup.hidden = true;
+    choices.append(favoriteGroup);
     const editor = document.createElement('form');
     editor.className = 'editor';
     editor.hidden = true;
@@ -119,54 +133,101 @@ export function createColorMenu(document: Document, window: Window) {
     apply.type = 'submit';
     apply.textContent = 'Apply';
     actions.append(cancel, apply);
-    editor.append(fields, actions);
-    const editorControls = [picker, hex, cancel, apply];
+    const saveFavorite = document.createElement('button');
+    saveFavorite.type = 'button';
+    saveFavorite.className = 'save-favorite';
+    saveFavorite.textContent = 'Save as favorite…';
+    editor.append(fields, actions, saveFavorite);
     const selectedCustom = parseHexColor(options.selected);
     const customButton = document.createElement('button');
+    const manageFavorites = document.createElement('button');
+    manageFavorites.type = 'button';
+    manageFavorites.setAttribute('role', 'menuitem');
+    manageFavorites.setAttribute('aria-haspopup', 'dialog');
+    manageFavorites.textContent = 'Manage favorites…';
     let saving = false;
+    const favorites = createFavoriteEditor(document, {
+      onChange: (entries) => {
+        favoriteGroup.replaceChildren();
+        favoriteGroup.hidden = entries.length === 0;
+        if (!entries.length) return;
+        const heading = document.createElement('h2');
+        heading.textContent = 'Favorites';
+        favoriteGroup.append(heading);
+        for (const entry of entries) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.setAttribute('role', 'menuitem');
+          button.title = entry.name;
+          button.disabled = saving;
+          if (selectedCustom === entry.color) button.setAttribute('aria-current', 'true');
+          const name = document.createElement('span');
+          name.className = 'favorite-name';
+          name.textContent = entry.name;
+          button.append(colorSwatch(document, entry.color), name);
+          button.addEventListener('click', () => save(entry.color));
+          favoriteGroup.append(button);
+        }
+      },
+      onResize: () => position(),
+      report,
+      back: () => { showView('menu'); manageFavorites.focus({ preventScroll: true }); },
+      editColor: () => showColorEditor(),
+      cancelSave: () => { showView('color'); saveFavorite.focus({ preventScroll: true }); },
+    });
+
+    function report(message: string): void {
+      status.hidden = !message;
+      status.textContent = message;
+      position();
+    }
+
+    function setSelecting(disabled: boolean): void {
+      for (const control of [
+        ...choices.querySelectorAll('button'), ...editor.querySelectorAll<HTMLButtonElement | HTMLInputElement>('input, button'),
+      ]) control.disabled = disabled;
+    }
 
     function save(color: Color | null): void {
       if (saving) return;
       saving = true;
-      for (const item of [...buttons, ...editorControls]) item.disabled = true;
+      setSelecting(true);
       void options.onSelect(color).then(() => {
         if (host === openedHost) close(true);
       }).catch(() => {
         if (host !== openedHost) return;
         saving = false;
-        for (const item of [...buttons, ...editorControls]) item.disabled = false;
-        status.hidden = false;
-        status.textContent = 'Could not save color. Please try again.';
-        position();
+        setSelecting(false);
+        report('Could not save color. Please try again.');
       });
     }
 
-    function showEditor(show: boolean): void {
-      choices.hidden = show;
-      editor.hidden = !show;
-      const label = show ? 'Custom color' : options.label ?? 'Project color';
-      menu.setAttribute('role', show ? 'dialog' : 'menu');
+    function showView(view: 'menu' | 'color' | 'favorites'): void {
+      choices.hidden = view !== 'menu';
+      editor.hidden = view !== 'color';
+      favorites.panel.hidden = view !== 'favorites';
+      const label = view === 'color' ? 'Custom color' : view === 'favorites' ? 'Favorite colors' : options.label ?? 'Project color';
+      menu.setAttribute('role', view === 'menu' ? 'menu' : 'dialog');
       menu.setAttribute('aria-label', label);
       title.textContent = label;
-      status.hidden = true;
+      report('');
+    }
+
+    function showColorEditor(): void {
       hex.removeAttribute('aria-invalid');
-      position();
-      if (show) {
-        const initial = colorToHex(options.selected ?? 'blue');
-        picker.value = initial;
-        hex.value = initial;
-        hex.focus();
-        hex.select();
-      } else customButton.focus({ preventScroll: true });
+      const initial = colorToHex(options.selected ?? 'blue');
+      picker.value = initial;
+      hex.value = initial;
+      showView('color');
+      hex.focus();
+      hex.select();
     }
 
     for (const color of [...COLORS, 'custom' as const, null]) {
       const button = color === 'custom' ? customButton : document.createElement('button');
       button.type = 'button';
       button.dataset.color = color ?? 'default';
-      const swatch = document.createElement('span');
-      swatch.className = 'swatch';
-      swatch.setAttribute('aria-hidden', 'true');
+      const swatch = colorSwatch(document);
       let label: string;
       if (color === 'custom') {
         button.setAttribute('role', 'menuitem');
@@ -176,7 +237,7 @@ export function createColorMenu(document: Document, window: Window) {
           button.setAttribute('aria-current', 'true');
         }
         label = selectedCustom ? `Custom color ${selectedCustom.toUpperCase()}` : 'Custom color…';
-        button.addEventListener('click', () => showEditor(true));
+        button.addEventListener('click', showColorEditor);
       } else {
         button.setAttribute('role', 'menuitemradio');
         button.setAttribute('aria-checked', String((options.selected ?? null) === color));
@@ -184,7 +245,7 @@ export function createColorMenu(document: Document, window: Window) {
         button.addEventListener('click', () => save(color));
       }
       button.append(swatch, document.createTextNode(label));
-      buttons.push(button);
+      if (color === null) choices.append(manageFavorites);
       choices.append(button);
     }
     const clearEditorError = (): void => {
@@ -197,20 +258,32 @@ export function createColorMenu(document: Document, window: Window) {
       if (color) picker.value = color;
       clearEditorError();
     });
-    cancel.addEventListener('click', () => showEditor(false));
-    editor.addEventListener('submit', (event) => {
-      event.preventDefault();
+    cancel.addEventListener('click', () => { showView('menu'); customButton.focus({ preventScroll: true }); });
+    function readColor() {
       const color = parseHexColor(hex.value.trim());
-      if (color) save(color);
-      else {
+      if (!color) {
         hex.setAttribute('aria-invalid', 'true');
-        status.hidden = false;
-        status.textContent = 'Enter a six-digit hex color, such as #3366CC.';
-        position();
+        report('Enter a six-digit hex color, such as #3366CC.');
         hex.focus();
       }
+      return color;
+    }
+    editor.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const color = readColor();
+      if (color) save(color);
     });
-    menu.append(choices, editor, status);
+    saveFavorite.addEventListener('click', () => {
+      const color = readColor();
+      if (!color) return;
+      showView('favorites');
+      favorites.showName(color);
+    });
+    manageFavorites.addEventListener('click', () => {
+      showView('favorites');
+      favorites.showManage();
+    });
+    menu.append(choices, editor, favorites.panel, status);
     shadow.append(style, menu);
     document.body.append(host);
     const position = (): void => {
@@ -219,6 +292,7 @@ export function createColorMenu(document: Document, window: Window) {
       menu.style.top = `${Math.max(8, Math.min(options.y, window.innerHeight - bounds.height - 8))}px`;
     };
     position();
+    favorites.load();
     const outside = (event: Event): void => {
       if (!event.composedPath().includes(openedHost)) close();
     };
@@ -227,17 +301,22 @@ export function createColorMenu(document: Document, window: Window) {
         event.preventDefault();
         event.stopPropagation();
         close(true);
-      } else if (!editor.hidden) {
-        // Keep Tab in the editor while allowing the color and text inputs to handle keys.
+      } else if (choices.hidden) {
+        // Keep Tab inside the active dialog while inputs handle their own keys.
         if (event.key !== 'Tab') return;
-        const boundary = event.shiftKey ? picker : apply;
-        if (shadow.activeElement !== boundary) return;
+        const controls = [...menu.querySelectorAll<HTMLElement>('button:enabled, input:enabled')]
+          .filter((control) => !control.closest('[hidden]'));
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (controls.includes(shadow.activeElement as HTMLElement) && shadow.activeElement !== (event.shiftKey ? first : last)) return;
         event.preventDefault();
-        (event.shiftKey ? apply : picker).focus();
+        (event.shiftKey ? last : first)?.focus();
       } else if (event.key === 'Tab') close(true);
       else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
+        const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button:enabled')];
+        if (!buttons.length) return;
         const index = buttons.indexOf(shadow.activeElement as HTMLButtonElement);
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
@@ -264,7 +343,7 @@ export function createColorMenu(document: Document, window: Window) {
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('blur', blur);
     };
-    const selectedButton = selectedCustom ? customButton : buttons.find((button) => button.getAttribute('aria-checked') === 'true');
+    const selectedButton = selectedCustom ? customButton : choices.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     selectedButton?.focus({ preventScroll: true });
   }
 
