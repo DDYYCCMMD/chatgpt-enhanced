@@ -7,24 +7,51 @@ import type { SidebarRow } from './types.ts';
 const FILTER_HOST = 'data-cge-sidebar-color-filter';
 const FILTER_HIDDEN = 'data-cge-color-filter-hidden';
 const PRESETS = new Map(COLORS.map((color) => [colorToHex(color), COLOR_LABELS[color]]));
+const OUTER_SHELL = '#stage-sidebar, #stage-slideover-sidebar';
+const HISTORY_COLUMN = '#history, nav, [role="navigation"], [data-testid="sidebar-navigation"]';
+const UNSAFE_MOUNT = `a, button, summary, ul, ol, [role="button"], [role="link"], [role="list"], [role="listitem"],
+  [role="group"][data-sidebar-archive-chatgpt-id], ${PROJECT_METADATA_SELECTOR}, ${NATIVE_OVERLAY_SELECTOR}`;
 const CSS = `
-  :host { display: block; min-width: 0; flex: none; padding: 3px 10px 5px; color: inherit; font: inherit; }
-  .bar { display: flex; align-items: center; gap: 5px; min-width: 0; }
-  .swatches { display: flex; align-items: center; overflow-x: auto; min-width: 0; scrollbar-width: thin; }
+  :host { display: block; box-sizing: border-box; min-width: 0; flex: none;
+    color: inherit; font: inherit; }
+  .bar { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 3px 16px 6px; }
+  .label { margin-inline-end: 2px; flex: none; font-size: 12px; white-space: nowrap;
+    color: color-mix(in srgb, currentColor 65%, transparent); }
+  .swatches { display: flex; align-items: center; overflow-x: auto; min-width: 0; scrollbar-width: none; }
   button { display: grid; place-items: center; box-sizing: border-box; min-width: 26px; height: 28px;
-    flex: none; padding: 0; border: 1px solid transparent; border-radius: 8px;
+    flex: none; padding: 0; border: 0; border-radius: 999px;
     background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  button:hover, button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 9%, transparent); }
-  button[aria-pressed="true"] { border-color: color-mix(in srgb, currentColor 28%, transparent); }
+  button:hover, button.all[aria-pressed="true"] { background: color-mix(in srgb, currentColor 8%, transparent); }
   button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
   button.all { padding-inline: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .swatch { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%;
     border: 1px solid color-mix(in srgb, currentColor 26%, transparent); }
-  p { margin: 4px 3px 0; font-size: 12px; opacity: .75; }
+  button[aria-pressed="true"] .swatch { outline: 1px solid currentColor; outline-offset: 3px; }
+  p { margin: 0 16px 6px; font-size: 12px; opacity: .75; }
 `;
 
 interface FilterRow extends SidebarRow {
   color: Color | undefined;
+}
+
+function findMount(root: HTMLElement, rows: FilterRow[]) {
+  const units = rows.map((row) => row.projectContainer ?? row.element);
+  const window = root.ownerDocument.defaultView!;
+  // A detection root can be a horizontal shell around the actual history column.
+  // Mount before the first row section in a column that contains every item being filtered.
+  const columns: HTMLElement[] = [];
+  for (let parent = units[0]?.parentElement; parent && root.contains(parent); parent = parent.parentElement) {
+    if (parent.matches(OUTER_SHELL) && !parent.matches(HISTORY_COLUMN)) continue;
+    if (parent.closest(UNSAFE_MOUNT) || !units.every((unit) => parent.contains(unit))) continue;
+    const { display, flexDirection } = window.getComputedStyle(parent);
+    const vertical = display === 'flex' || display === 'inline-flex' ? flexDirection === 'column'
+      : display === 'block' || display === 'flow-root' || !display;
+    if (vertical) columns.push(parent);
+  }
+  const history = columns.find((column) => column.matches(HISTORY_COLUMN));
+  const parent = units.length > 1 ? columns[0] : history ?? columns.at(-1);
+  const before = parent && Array.from(parent.children).find((child) => units.some((unit) => child.contains(unit)));
+  return parent && before ? { parent, before } : null;
 }
 
 function createPanel(document: Document, select: (color: HexColor | null) => void) {
@@ -37,6 +64,10 @@ function createPanel(document: Document, select: (color: HexColor | null) => voi
   bar.className = 'bar';
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', '按颜色筛选侧边栏');
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = '颜色筛选';
+  label.setAttribute('aria-hidden', 'true');
   const all = document.createElement('button');
   all.type = 'button';
   all.className = 'all';
@@ -49,7 +80,7 @@ function createPanel(document: Document, select: (color: HexColor | null) => voi
   empty.textContent = '当前列表暂无匹配';
   empty.setAttribute('role', 'status');
   empty.hidden = true;
-  bar.append(all, options);
+  bar.append(label, all, options);
   shadow.append(style, bar, empty);
   const buttons = new Map<HexColor, HTMLButtonElement>();
   let renderedColors = '';
@@ -106,10 +137,16 @@ export function createSidebarColorFilter(document: Document) {
   function render(nextRoots: HTMLElement[], nextRows: FilterRow[]): void {
     roots = nextRoots;
     candidates = nextRows;
-    const regions = roots.filter((root) => root.matches(SIDEBAR_REGION_SELECTOR)
-      && !root.closest(`${NATIVE_OVERLAY_SELECTOR}, ${PROJECT_METADATA_SELECTOR}`)
-      && !root.matches('ol, ul, [role="list"], [role="listitem"], [role="button"]'));
-    const rows = candidates.filter((row) => regions.some((root) => root !== row.element && root.contains(row.element)));
+    const mounts = new Map<HTMLElement, NonNullable<ReturnType<typeof findMount>>>();
+    const rows: FilterRow[] = [];
+    for (const root of roots) {
+      if (!root.matches(SIDEBAR_REGION_SELECTOR) || root.closest(UNSAFE_MOUNT)) continue;
+      const sidebarRows = candidates.filter((row) => root !== row.element && root.contains(row.element));
+      const mount = findMount(root, sidebarRows);
+      if (!mount) continue;
+      mounts.set(root, mount);
+      rows.push(...sidebarRows);
+    }
     const used = new Set<HexColor>();
     const matches = new Set<HTMLElement>();
     for (const row of rows) {
@@ -120,20 +157,19 @@ export function createSidebarColorFilter(document: Document) {
     }
     if (selection) used.add(selection);
     const colors = [...PRESETS.keys()].filter((hex) => used.delete(hex)).concat([...used].sort());
-    const activeRegions = colors.length ? regions.filter((root) => rows.some((row) => root.contains(row.element))
-      || panels.has(root)) : [];
+    if (!colors.length) mounts.clear();
     for (const [root, panel] of panels) {
-      if (activeRegions.includes(root)) continue;
+      if (mounts.has(root)) continue;
       panel.host.remove();
       panels.delete(root);
     }
-    for (const root of activeRegions) {
+    for (const [root, { parent, before }] of mounts) {
       let panel = panels.get(root);
       if (!panel) {
         panel = createPanel(document, select);
         panels.set(root, panel);
       }
-      if (panel.host.parentElement !== root) root.prepend(panel.host);
+      if (panel.host.nextElementSibling !== before) parent.insertBefore(panel.host, before);
       panel.render(colors, selection, [...matches].some((row) => root.contains(row)));
     }
 
@@ -141,7 +177,7 @@ export function createSidebarColorFilter(document: Document) {
     if (selection) {
       const visible = new Set<HTMLElement>();
       for (const row of matches) {
-        for (let parent: HTMLElement | null = row; parent && !regions.includes(parent); parent = parent.parentElement) {
+        for (let parent: HTMLElement | null = row; parent && !mounts.has(parent); parent = parent.parentElement) {
           visible.add(parent);
         }
       }

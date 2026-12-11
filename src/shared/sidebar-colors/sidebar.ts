@@ -61,7 +61,8 @@ export function watchSidebar(document: Document, window: Window, onRowsChanged: 
     if (changed || notify) onRowsChanged(roots);
   }
   const rediscover = (): void => scan(false);
-  window.addEventListener('resize', rediscover);
+  const relayout = (): void => schedule(true);
+  window.addEventListener('resize', relayout);
   window.addEventListener('focus', rediscover);
   scan();
   return {
@@ -71,7 +72,7 @@ export function watchSidebar(document: Document, window: Window, onRowsChanged: 
       active = false;
       rowsObserver.disconnect(); shellObserver.disconnect();
       window.clearTimeout(timer); window.clearInterval(poll);
-      window.removeEventListener('resize', rediscover);
+      window.removeEventListener('resize', relayout);
       window.removeEventListener('focus', rediscover);
     },
   };

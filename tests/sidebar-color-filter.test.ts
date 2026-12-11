@@ -24,15 +24,29 @@ const hiddenSelector = '[data-cge-color-filter-hidden]';
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 125));
 
-function setup(t: TestContext, initial: Record<string, unknown>, knownRoot = true) {
+function setup(t: TestContext, initial: Record<string, unknown>, layout: 'plain' | 'shell' | 'metadata' = 'plain') {
   const dom = new JSDOM(fixture, { url: 'https://chatgpt.com/', pretendToBeVisual: true });
   const { document } = dom.window;
   const node = (id: string) => document.getElementById(id)!;
   const root = node('unlabelled-layout');
-  if (knownRoot) root.setAttribute('data-sidebar', '');
-  root.insertAdjacentHTML('beforeend', `<button id="native-search">Search</button>
+  if (layout !== 'metadata') root.setAttribute('data-sidebar', '');
+  root.insertAdjacentHTML('afterbegin', '<button id="native-search">Search</button>');
+  root.insertAdjacentHTML('beforeend', `
     <a id="codex-row" href="/local/${codexId}">Codex task</a>
     <a id="uncolored-chat" href="/c/33333333-3333-3333-3333-333333333333">Ordinary chat</a>`);
+  if (layout === 'shell') {
+    root.id = 'history';
+    root.style.cssText = 'display: flex; flex-direction: column; width: 260px';
+    const listColumn = document.createElement('div');
+    listColumn.id = 'history-scroll';
+    listColumn.append(...root.children);
+    root.append(listColumn);
+    const shell = document.createElement('aside');
+    shell.id = 'stage-sidebar';
+    shell.style.cssText = 'display: flex; flex-direction: row';
+    root.replaceWith(shell);
+    shell.append(root);
+  }
   const storage = mockChromeStorage(initial);
   const window = dom.window as unknown as Window;
   const stops = [enableProjectColors(document, window), enableChatColors(document, window), enableCodexCloudColors(document, window)] as const;
@@ -81,6 +95,35 @@ test('filters presets and custom HEX colors across row kinds, keeps project cont
   assert.equal(s.storage.state.writes, 0);
 });
 
+test('mounts between native controls and history rows inside the column rather than in the horizontal sidebar shell', async (t) => {
+  const s = setup(t, { [chatKey]: '#8751bb', [nestedKey]: 'blue' }, 'shell');
+  const shell = s.node('stage-sidebar');
+  const listColumn = s.node('history-scroll');
+  await tick();
+  assert.deepEqual([...shell.children], [s.root]);
+  assert.equal(s.panel()?.parentElement, listColumn);
+  assert.equal(s.panel()?.previousElementSibling, s.node('native-search'));
+  s.choose('Blue');
+  assert.equal(s.filtered('captured-normal-chat'), true);
+  assert.equal(s.filtered('captured-project'), false);
+
+  // A layout-only change can invalidate the mount without removing the history DOM.
+  s.root.style.flexDirection = 'row';
+  listColumn.style.cssText = 'display: flex; flex-direction: row';
+  s.dom.window.dispatchEvent(new s.dom.window.Event('resize'));
+  await settle();
+  assert.equal(s.panel(), null);
+  assert.equal(s.document.querySelector(hiddenSelector), null);
+  s.root.style.flexDirection = 'column';
+  listColumn.style.flexDirection = 'column';
+  s.dom.window.dispatchEvent(new s.dom.window.Event('resize'));
+  await settle();
+  assert.equal(s.panel()?.parentElement, listColumn);
+  assert.equal(s.filtered('captured-normal-chat'), true);
+  s.choose('全部');
+  assert.equal(s.document.querySelector(hiddenSelector), null);
+});
+
 test('storage changes and replaced or recycled rows update an active filter without leaving stale markers', async (t) => {
   const s = setup(t, { [chatKey]: 'blue', [nestedKey]: 'green' });
   await tick();
@@ -127,7 +170,7 @@ test('feature cleanup removes filter effects, and metadata-only detection does n
   assert.equal(s.document.querySelectorAll(hiddenSelector).length, 0);
   assert.deepEqual(s.storage.values, { [chatKey]: 'blue', [projectKey]: 'red' });
 
-  const fallback = setup(t, { [projectKey]: 'red' }, false);
+  const fallback = setup(t, { [projectKey]: 'red' }, 'metadata');
   await tick();
   assert.equal(fallback.node('captured-project').getAttribute('data-cge-project-color'), 'red');
   assert.equal(fallback.panel(), null);
