@@ -45,6 +45,8 @@ summary::after { content: '+'; font-size: 15px; line-height: 16px; }
 details[open] summary::after { content: '−'; }
 #preferences-backup { padding-bottom: 12px; }
 #preferences-backup > small { margin-top: 9px; }
+.bookmark-option:not([hidden]) { display: flex; align-items: start; gap: 8px; margin-top: 9px; font-size: 12px; cursor: pointer; }
+.bookmark-option input { margin-top: 1px; }
 .preferences-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .preferences-actions button { font-size: 11px; }
 #preferences-preview { margin-top: 9px; padding: 8px; border-radius: 10px; background: var(--surface); }

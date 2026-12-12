@@ -5,6 +5,7 @@ import { enableChatNavigation } from '../src/features/chat-navigation/index.ts';
 import { chatNavigationStatus } from '../src/features/chat-navigation/status.ts';
 import { NAVIGATION_BACKUP_SETTING } from '../src/storage/navigation-backup.ts';
 import { NAVIGATION_BOOKMARK_PREFIX } from '../src/storage/navigation-bookmarks.ts';
+import { exportPreferences, importPreferences, parsePreferencesBackup } from '../src/storage/preferences-backup.ts';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { createFeatureController } from '../src/shared/feature.ts';
@@ -84,7 +85,10 @@ test('bookmarks work with directory backups off and seek to the original duplica
   assert.equal(JSON.stringify(stored).includes('ASSISTANT MUST NOT ENTER'), false);
   assert.equal(s.scrolls.length, 0);
 
+  const backup = parsePreferencesBackup(JSON.stringify(await exportPreferences(true)));
   s.stop();
+  await s.storage.local.remove(storedKey);
+  assert.deepEqual(await importPreferences(backup, true), { added: 1, skipped: 0 });
   const turn = s.document.getElementById('turn-2')!;
   const next = turn.nextSibling;
   const parent = turn.parentElement!;

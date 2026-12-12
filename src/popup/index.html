@@ -42,6 +42,10 @@
       <details id="preferences-backup">
         <summary>配置备份与迁移</summary>
         <small>用本地 JSON 文件迁移功能开关、已应用颜色和常用色。</small>
+        <label class="bookmark-option">
+          <input type="checkbox" id="export-bookmarks" />
+          <span>包含问题书签<small>勾选后，文件将包含已收藏问题的预览文字。</small></span>
+        </label>
         <div class="preferences-actions">
           <button type="button" id="export-preferences">导出配置</button>
           <button type="button" id="choose-preferences">选择配置文件</button>
@@ -49,6 +53,10 @@
         <input type="file" id="preferences-file" accept=".json,application/json" hidden />
         <div id="preferences-preview" hidden>
           <p id="preferences-counts"></p>
+          <label class="bookmark-option" id="restore-bookmark-option" hidden>
+            <input type="checkbox" id="restore-bookmarks" />
+            <span>恢复问题书签</span>
+          </label>
           <div class="preferences-actions">
             <button type="button" id="confirm-preferences" disabled>导入缺失项</button>
             <button type="button" id="cancel-preferences">取消</button>

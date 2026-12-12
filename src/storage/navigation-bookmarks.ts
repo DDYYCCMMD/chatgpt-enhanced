@@ -2,6 +2,31 @@ import type { IndexedQuestion } from '../features/chat-navigation/types.ts';
 import { parseStoredQuestion } from './navigation-backup.ts';
 
 export const NAVIGATION_BOOKMARK_PREFIX = 'navigation.bookmark.v1.';
+const ROUTE_PATTERN = /^[a-z0-9-]{1,128}$/;
+
+function parseBookmark(value: unknown): IndexedQuestion | undefined {
+  const order = (value as Partial<IndexedQuestion> | undefined)?.order;
+  return parseStoredQuestion(value, typeof order === 'number' && Number.isSafeInteger(order) && order > 0 ? order : 1);
+}
+
+function bookmarkSnapshot({ key, preview, tooltip, position, order, identityKeys }: IndexedQuestion) {
+  return { key, preview, tooltip, position, order, identityKeys };
+}
+
+export type StoredBookmark = ReturnType<typeof bookmarkSnapshot>;
+
+export function collectNavigationBookmarks(values: Record<string, unknown>): Record<string, StoredBookmark> {
+  const bookmarks: Record<string, StoredBookmark> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (!key.startsWith(NAVIGATION_BOOKMARK_PREFIX)) continue;
+    const suffix = key.slice(NAVIGATION_BOOKMARK_PREFIX.length);
+    const separator = suffix.indexOf('.');
+    if (separator < 0 || !ROUTE_PATTERN.test(suffix.slice(0, separator))) continue;
+    const entry = parseBookmark(value);
+    if (entry && entry.key === suffix.slice(separator + 1)) bookmarks[key] = bookmarkSnapshot(entry);
+  }
+  return bookmarks;
+}
 
 export function createNavigationBookmarks(options: {
   update(entries: readonly IndexedQuestion[], ready: boolean): void;
@@ -18,8 +43,7 @@ export function createNavigationBookmarks(options: {
   const publish = () => options.update([...entries.values()].sort((a, b) => a.order - b.order), ready);
 
   function apply(key: string, value: unknown): void {
-    const order = (value as Partial<IndexedQuestion> | undefined)?.order;
-    const entry = parseStoredQuestion(value, typeof order === 'number' && Number.isSafeInteger(order) && order > 0 ? order : 1);
+    const entry = parseBookmark(value);
     if (entry && key === entry.key) entries.set(key, entry);
     else entries.delete(key);
   }
@@ -40,7 +64,7 @@ export function createNavigationBookmarks(options: {
   return {
     activate(route: string | null): void {
       const version = ++generation;
-      prefix = route && /^[a-z0-9-]{1,128}$/.test(route) ? `${NAVIGATION_BOOKMARK_PREFIX}${route}.` : '';
+      prefix = route && ROUTE_PATTERN.test(route) ? `${NAVIGATION_BOOKMARK_PREFIX}${route}.` : '';
       ready = false; entries.clear(); pendingChanges.clear(); publish();
       if (!available || !prefix) return;
       void chrome.storage.local.get(null).then((stored) => {
@@ -62,8 +86,7 @@ export function createNavigationBookmarks(options: {
       saving.add(key);
       try {
         if (bookmarked) {
-          const { key: id, preview, tooltip, position, order, identityKeys } = entry;
-          await chrome.storage.local.set({ [key]: { key: id, preview, tooltip, position, order, identityKeys } });
+          await chrome.storage.local.set({ [key]: bookmarkSnapshot(entry) });
         } else await chrome.storage.local.remove(key);
       } catch {
         if (active && version === generation) options.error();
