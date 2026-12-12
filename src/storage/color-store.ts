@@ -66,7 +66,7 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     };
   }
 
-  return { parse, save, observe };
+  return { prefix, parse, save, observe };
 }
 
 export type ColorStore = ReturnType<typeof createColorStore>;

@@ -69,6 +69,12 @@ Click the star next to a question in the expanded navigation list, or in the pre
 
 Bookmarks save a stable message identifier, a bounded question preview, and a scroll hint in local Chrome storage. They are scoped to their conversation and persist independently of the optional directory backup. Jumping to a bookmark uses the same identity and preview checks as ordinary navigation. Older messages may need to load first. A bookmark whose message has changed can still be removed from the filtered list.
 
+## Back up and transfer preferences
+
+Open **配置备份与迁移** in the extension popup. **导出配置** downloads a local JSON file containing saved feature toggles, applied Project, Chat and Codex Cloud colors, and named favorite colors. Sidebar colors use stable item IDs. Question bookmarks and the separate question directory backup stay in Chrome's local extension storage.
+
+On the destination profile, open the same section and select **选择配置文件**. Review the counts for feature toggles, applied colors, and favorites, then select **导入缺失项**. Existing entries, including explicit Off settings, are preserved. The import checks for existing entries again when you confirm, so importing the same file twice adds each item only once.
+
 ## Use Project Colors and Chat Colors
 
 1. Enable **Project Colors**, **Chat Colors**, or both in the popup. Chat Navigation is independent.

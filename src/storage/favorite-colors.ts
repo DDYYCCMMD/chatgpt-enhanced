@@ -29,8 +29,7 @@ function parseFavorite(id: string, value: unknown): FavoriteColor | null {
   return name && color ? { id, name, color } : null;
 }
 
-export async function loadFavoriteColors(): Promise<FavoriteColor[]> {
-  const values = await chrome.storage.local.get(null);
+export function parseFavoriteColors(values: Record<string, unknown>): FavoriteColor[] {
   const favorites: FavoriteColor[] = [];
   for (const [key, value] of Object.entries(values)) {
     if (!key.startsWith(FAVORITE_COLOR_PREFIX)) continue;
@@ -40,6 +39,10 @@ export async function loadFavoriteColors(): Promise<FavoriteColor[]> {
     if (favorite) favorites.push(favorite);
   }
   return favorites;
+}
+
+export async function loadFavoriteColors(): Promise<FavoriteColor[]> {
+  return parseFavoriteColors(await chrome.storage.local.get(null));
 }
 
 export async function saveFavoriteColor(name: string, color: HexColor): Promise<FavoriteColor> {

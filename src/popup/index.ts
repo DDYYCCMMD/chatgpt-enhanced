@@ -2,6 +2,7 @@ import './style.css';
 import { FEATURE_IDS, FEATURE_LABELS } from '../shared/settings.ts';
 import { observeSettings, setFeatureEnabled } from '../storage/settings.ts';
 import { checkCurrentPage } from './page-status.ts';
+import { bindPreferencesBackup } from './preferences-backup.ts';
 import { NAVIGATION_BACKUP_SETTING, getNavigationBackupEnabled, setNavigationBackupEnabled, clearNavigationBackups } from '../storage/navigation-backup.ts';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -11,6 +12,7 @@ function element<T extends HTMLElement>(id: string): T {
 }
 
 element('version').textContent = `v${chrome.runtime.getManifest().version}`;
+bindPreferencesBackup(element('preferences-backup'));
 const fieldset = element<HTMLFieldSetElement>('features');
 const status = element('status');
 const inputs = Object.fromEntries(

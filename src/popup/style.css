@@ -43,6 +43,13 @@ summary { display: flex; align-items: center; justify-content: space-between; cu
 summary::-webkit-details-marker { display: none; }
 summary::after { content: '+'; font-size: 15px; line-height: 16px; }
 details[open] summary::after { content: '−'; }
+#preferences-backup { padding-bottom: 12px; }
+#preferences-backup > small { margin-top: 9px; }
+.preferences-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.preferences-actions button { font-size: 11px; }
+#preferences-preview { margin-top: 9px; padding: 8px; border-radius: 10px; background: var(--surface); }
+#preferences-counts, #preferences-status { margin: 0; font-size: 11px; color: var(--muted); }
+#preferences-status:not(:empty) { margin-top: 8px; }
 #check-page { margin-top: 12px; font-size: 11px; }
 #page-status { white-space: pre-line; margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.8; }
 footer { margin-top: 16px; color: var(--muted); font-size: 10px; line-height: 1.7; }
