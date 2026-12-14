@@ -1,7 +1,9 @@
 import { FEATURE_IDS } from '../shared/settings.ts';
+import { colorToHex } from '../shared/sidebar-colors/palette.ts';
 import type { Color, HexColor } from '../shared/sidebar-colors/palette.ts';
 import { chatColorStore } from './chat-colors.ts';
 import { codexCloudColorStore } from './codex-cloud-colors.ts';
+import { COLOR_ITEM_DETAILS_PREFIX, parseColorItemDetails } from './color-item-details.ts';
 import { FAVORITE_COLOR_PREFIX, parseFavoriteColors } from './favorite-colors.ts';
 import { collectNavigationBookmarks } from './navigation-bookmarks.ts';
 import type { StoredBookmark } from './navigation-bookmarks.ts';
@@ -12,7 +14,22 @@ const FORMAT = 'chatgpt-enhanced-preferences';
 const settingKeys = FEATURE_IDS.map(featureSettingKey);
 const colorStores = [projectColorStore, chatColorStore, codexCloudColorStore];
 
-type Preferences = Record<string, boolean | Color | { name: string; color: HexColor }>;
+export type PreferenceValue = boolean | Color | { name: string; color: HexColor };
+type Preferences = Record<string, PreferenceValue>;
+
+export interface PreferenceConflict {
+  key: string;
+  local: PreferenceValue | null;
+  incoming: PreferenceValue;
+  title?: string;
+}
+
+interface ImportPlan {
+  missingKeys: readonly string[];
+  overrides: readonly PreferenceConflict[];
+}
+
+export class PreferenceImportChangedError extends Error {}
 
 type PreferencesBackup = { format: typeof FORMAT; preferences: Preferences } & (
   { version: 1; bookmarks?: never } | { version: 2; bookmarks: Record<string, StoredBookmark> }
@@ -64,33 +81,74 @@ export function parsePreferencesBackup(text: string): PreferencesBackup {
   return { format: FORMAT, version: 2, preferences, bookmarks };
 }
 
-async function missingEntries<T>(entries: Record<string, T>): Promise<Record<string, T>> {
-  const keys = Object.keys(entries);
-  if (!keys.length) return {};
-  const existing = await chrome.storage.local.get(keys);
-  return Object.fromEntries(Object.entries(entries).filter(([key]) => !Object.hasOwn(existing, key)));
+function samePreference(a: PreferenceValue | null, b: PreferenceValue | null): boolean {
+  if (a === b) return true;
+  if (typeof a === 'string' && typeof b === 'string') return colorToHex(a) === colorToHex(b);
+  return a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && a.name === b.name && a.color === b.color;
 }
 
 export async function previewPreferenceImport(backup: PreferencesBackup) {
   const { preferences, bookmarks = {} } = backup;
-  const total = Object.keys(preferences).length;
+  const entries = Object.entries(preferences);
   const bookmarkKeys = Object.keys(bookmarks);
   const settings = settingKeys.filter((key) => Object.hasOwn(preferences, key)).length;
   const favorites = Object.keys(preferences).filter((key) => key.startsWith(FAVORITE_COLOR_PREFIX)).length;
-  const missing = await missingEntries({ ...preferences, ...bookmarks });
-  const bookmarkAdded = bookmarkKeys.filter((key) => Object.hasOwn(missing, key)).length;
-  const added = Object.keys(missing).length - bookmarkAdded;
+  const keys = [...entries.map(([key]) => key), ...bookmarkKeys,
+    ...entries.filter(([, value]) => typeof value === 'string').map(([key]) => `${COLOR_ITEM_DETAILS_PREFIX}${key}`)];
+  const stored = keys.length ? await chrome.storage.local.get(keys) : {};
+  const current = collectPreferences(stored);
+  const missingKeys: string[] = [];
+  const conflicts: PreferenceConflict[] = [];
+  for (const [key, incoming] of entries) {
+    if (!Object.hasOwn(stored, key)) { missingKeys.push(key); continue; }
+    const local = current[key] ?? null;
+    if (samePreference(local, incoming)) continue;
+    const { title } = parseColorItemDetails(stored[`${COLOR_ITEM_DETAILS_PREFIX}${key}`]);
+    conflicts.push({ key, local, incoming, ...(title && { title }) });
+  }
+  const added = missingKeys.length;
+  const missingBookmarks = bookmarkKeys.filter((key) => !Object.hasOwn(stored, key));
+  const bookmarkAdded = missingBookmarks.length;
+  missingKeys.push(...missingBookmarks);
   return {
-    settings, colors: total - settings - favorites, favorites, added, skipped: total - added,
+    settings, colors: entries.length - settings - favorites, favorites, added, skipped: entries.length - added,
     bookmarks: bookmarkKeys.length, bookmarkAdded, bookmarkSkipped: bookmarkKeys.length - bookmarkAdded,
+    conflicts, missingKeys,
   };
 }
 
-export async function importPreferences(backup: PreferencesBackup, includeBookmarks = false): Promise<{ added: number; skipped: number }> {
-  const entries = includeBookmarks ? { ...backup.preferences, ...backup.bookmarks } : backup.preferences;
-  // Read again at confirmation because another tab may have changed settings since preview.
-  const missing = await missingEntries(entries);
-  const added = Object.keys(missing).length;
-  if (added) await chrome.storage.local.set(missing);
-  return { added, skipped: Object.keys(entries).length - added };
+export async function importPreferences(backup: PreferencesBackup, includeBookmarks = false, plan?: ImportPlan) {
+  const preferences = Object.entries(backup.preferences);
+  const bookmarks = Object.entries(includeBookmarks ? backup.bookmarks ?? {} : {});
+  const keys = [...preferences, ...bookmarks].map(([key]) => key);
+  const stored = keys.length ? await chrome.storage.local.get(keys) : {};
+  const current = collectPreferences(stored);
+  const missing = plan && new Set(plan.missingKeys);
+  const overrides = new Map(plan?.overrides.map((conflict) => [conflict.key, conflict]));
+  const writes: Record<string, PreferenceValue | StoredBookmark> = {};
+  let added = 0;
+  let overwritten = 0;
+  for (const [key, incoming] of preferences) {
+    const override = overrides.get(key);
+    const exists = Object.hasOwn(stored, key);
+    if (!override && !exists && (!missing || missing.has(key))) {
+      writes[key] = incoming;
+      added++;
+    } else if (override || missing?.has(key)) {
+      const local = current[key] ?? null;
+      if (samePreference(local, incoming)) continue;
+      if (!override || !exists || !samePreference(local, override.local) || !samePreference(incoming, override.incoming)) {
+        throw new PreferenceImportChangedError('Local preferences changed after preview');
+      }
+      writes[key] = incoming;
+      overwritten++;
+    }
+  }
+  for (const [key, bookmark] of bookmarks) {
+    if (Object.hasOwn(stored, key) || (missing && !missing.has(key))) continue;
+    writes[key] = bookmark;
+    added++;
+  }
+  if (added || overwritten) await chrome.storage.local.set(writes);
+  return { added, overwritten, skipped: keys.length - added - overwritten };
 }

@@ -75,9 +75,9 @@ Open **问题书签库** from the extension popup to search saved questions acro
 
 Open **配置备份与迁移** in the extension popup. **导出配置** downloads a local JSON file containing saved feature toggles, applied Project, Chat and Codex Cloud colors, and named favorite colors. Sidebar colors use stable item IDs. Select **包含问题书签** to include saved bookmarks, their question previews, and the identifiers and position hints used for jumps. The separate question directory backup stays in Chrome's local extension storage.
 
-On the destination profile, open the same section and select **选择配置文件**. Review the counts for feature toggles, applied colors, and favorites, then select **导入缺失项**. Existing entries, including explicit Off settings, are preserved. The import checks for existing entries again when you confirm, so importing the same file twice adds each item only once.
+On the destination profile, open the same section and select **选择配置文件**. The preview shows what can be added and compares the local and backup values for conflicting feature toggles, applied colors, and favorites. Local values are kept by default. Select **用备份覆盖** on individual conflicts to use the backup values, then select **确认导入**. If a selected preference changed on this device after preview, the popup refreshes the comparison and asks you to review the choices again before writing.
 
-For files with bookmarks, the preview shows the bookmark count. Select **恢复问题书签** before confirming to restore them, then open **只看书签** in the matching conversation. Previous settings-only files remain compatible.
+For files with bookmarks, the preview shows the bookmark count. Select **恢复问题书签** before confirming to add missing bookmarks, then open **只看书签** in the matching conversation. The import keeps local bookmarks with the same identifier. Previous settings-only files remain compatible.
 
 ## Use Project Colors and Chat Colors
 

@@ -88,7 +88,7 @@ test('bookmarks work with directory backups off and seek to the original duplica
   const backup = parsePreferencesBackup(JSON.stringify(await exportPreferences(true)));
   s.stop();
   await s.storage.local.remove(storedKey);
-  assert.deepEqual(await importPreferences(backup, true), { added: 1, skipped: 0 });
+  assert.deepEqual(await importPreferences(backup, true), { added: 1, overwritten: 0, skipped: 0 });
   const turn = s.document.getElementById('turn-2')!;
   const next = turn.nextSibling;
   const parent = turn.parentElement!;
