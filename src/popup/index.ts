@@ -1,6 +1,5 @@
 import './style.css';
-import { FEATURE_IDS, FEATURE_LABELS } from '../shared/settings.ts';
-import { observeSettings, setFeatureEnabled } from '../storage/settings.ts';
+import { bindFeatures } from './features.ts';
 import { checkCurrentPage } from './page-status.ts';
 import { bindPreferencesBackup } from './preferences-backup.ts';
 import { NAVIGATION_BACKUP_SETTING, getNavigationBackupEnabled, setNavigationBackupEnabled, clearNavigationBackups } from '../storage/navigation-backup.ts';
@@ -13,43 +12,11 @@ function element<T extends HTMLElement>(id: string): T {
 
 element('version').textContent = `v${chrome.runtime.getManifest().version}`;
 bindPreferencesBackup(element('preferences-backup'));
-const fieldset = element<HTMLFieldSetElement>('features');
-const status = element('status');
-const inputs = Object.fromEntries(
-  FEATURE_IDS.map((id) => [id, element<HTMLInputElement>(id)]),
-) as Record<(typeof FEATURE_IDS)[number], HTMLInputElement>;
-
-const unsubscribe = observeSettings((settings) => {
-  for (const id of FEATURE_IDS) inputs[id].checked = settings[id];
-  fieldset.disabled = false;
-  status.textContent = '设置自动保存';
-}, () => {
-  fieldset.disabled = true;
-  status.textContent = '无法读取设置，请重新打开弹窗。';
-});
-
-for (const id of FEATURE_IDS) {
-  const input = inputs[id];
-  input.addEventListener('change', () => {
-    const enabled = input.checked;
-    input.disabled = true;
-    status.textContent = '正在保存…';
-    void setFeatureEnabled(id, enabled).then(() => {
-        status.textContent = `${FEATURE_LABELS[id]} 设置已保存`;
-      pageStatus.textContent = '设置已保存，请点击“检查当前页”查看更新后的页面状态。';
-    }).catch(() => {
-      input.checked = !enabled;
-      status.textContent = '设置保存失败，请重试。';
-    }).finally(() => {
-      input.disabled = false;
-    });
-  });
-}
-
-window.addEventListener('pagehide', unsubscribe, { once: true });
-
 const checkButton = element<HTMLButtonElement>('check-page');
 const pageStatus = element('page-status');
+const unsubscribe = bindFeatures(element('features'), element('status'), pageStatus);
+window.addEventListener('pagehide', unsubscribe, { once: true });
+
 async function updatePageStatus(): Promise<void> {
   checkButton.disabled = true;
   pageStatus.textContent = '正在检查当前标签页…';

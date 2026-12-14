@@ -35,7 +35,23 @@ button:disabled { opacity: .5; cursor: wait; }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
 #clear-navigation-backup { padding: 4px 0; border: 0; font-size: 11px; color: var(--muted); text-align: start; }
 #clear-navigation-backup:hover { color: inherit; background: transparent; text-decoration: underline; }
-.note { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 11px; }
+#features { position: relative; margin-bottom: 0; }
+#features legend { line-height: 24px; }
+#features strong span { margin-inline-start: 4px; font-weight: 400; font-size: 11px; color: var(--muted); }
+#guide-toggle { display: flex; align-items: center; gap: 3px; position: absolute; inset: -30px -4px auto auto;
+  padding: 0 4px; border: 0; border-radius: 6px; font-size: 12px; line-height: 24px; color: var(--muted); }
+#guide-toggle:hover { color: inherit; }
+#guide-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.essentials { border-bottom: 1px solid var(--border); }
+#features.guided legend { font-size: 14px; color: inherit; }
+.guided .essentials { margin: 0 -12px 4px; padding: 12px; border: 0; border-radius: 16px; background: var(--surface); }
+.guided .essentials small { font-size: 12px; color: inherit; }
+.essentials p { margin: 0; }
+#guide-intro { margin-bottom: 2px; font-size: 12px; }
+#guide-tip:not([hidden]) { display: flex; align-items: center; gap: 10px; padding-top: 10px;
+  border-top: 1px solid var(--border); font-size: 11px; line-height: 1.6; color: var(--muted); }
+#guide-tip svg { flex: none; color: var(--ink); }
+#status { padding-bottom: 8px; }
 #status, #backup-status { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
 #backup-status:empty { display: none; }
 .library-link { display: flex; justify-content: space-between; margin: 0 0 12px; padding: 8px 12px;
@@ -83,4 +99,4 @@ footer { margin-top: 16px; color: var(--muted); font-size: 10px; line-height: 1.
 @media (prefers-reduced-motion: reduce) { input[type="checkbox"], input[type="checkbox"]::after { transition: none; } }
 @media (forced-colors: active) { input[type="checkbox"] { appearance: auto; } input[type="checkbox"]::after { display: none; } }
 
-@supports (corner-shape: squircle) { button, .note { corner-shape: squircle; } }
+@supports (corner-shape: squircle) { button, .guided .essentials { corner-shape: squircle; } }

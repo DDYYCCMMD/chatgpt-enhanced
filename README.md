@@ -34,6 +34,15 @@ Developer references: [architecture](docs/architecture.md), [debugging lessons a
 
 The [navigation performance follow-up](docs/navigation-performance-verification.md) records locator optimizations, native-input measurements and remaining loading limits. See the [V0.3.1 release notes](docs/release-0.3.1.md) and [manual acceptance matrix](docs/navigation-acceptance.md) for this patch and outstanding checks.
 
+## First use
+
+Open the popup and use the switches in **快速上手** independently. Open or refresh ChatGPT after installing the extension.
+
+- **聊天上色 (Chat Colors)** — Right-click a chat in the sidebar and choose a color.
+- **问题导航 (Chat Navigation)** — Open an existing conversation. Click a tick to jump to a question, or hover over the rail and use its top button to expand the list. If the ticks are missing, collapse the sidebar or widen the window.
+
+The guide stays open while you try the switches. After saving any feature setting or choosing **收起指南**, the next popup opens in compact mode. Select **使用指南** to reopen it. Dismissing the guide only affects this Chrome profile and is excluded from configuration exports.
+
 ## Using Chat Navigation
 
 1. Reload the unpacked extension, refresh ChatGPT, and enable **Chat Navigation** in the popup (version `0.3.1`).

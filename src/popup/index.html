@@ -14,23 +14,40 @@
       </header>
       <fieldset id="features" disabled>
         <legend>功能</legend>
+        <button type="button" id="guide-toggle" aria-expanded="false" aria-controls="guide-intro guide-tip">
+          <span>使用指南</span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="essentials">
+          <p id="guide-intro" hidden>按需打开右侧开关，再打开或刷新 ChatGPT。</p>
+          <label class="feature">
+            <span><strong>聊天上色 <span lang="en">Chat Colors</span></strong><small>右键点击侧边栏里的聊天，选择颜色。</small></span>
+            <input type="checkbox" id="chatColors" />
+          </label>
+          <label class="feature">
+            <span><strong>问题导航 <span lang="en">Chat Navigation</span></strong><small>在已有对话里，点左侧刻度跳到对应问题。</small></span>
+            <input type="checkbox" id="chatNavigation" />
+          </label>
+          <div id="guide-tip" hidden>
+            <svg width="24" height="40" viewBox="0 0 24 40" fill="none" aria-hidden="true">
+              <path d="M4 4h5M4 12h9M4 28h9M4 36h5" stroke="currentColor" opacity=".4" stroke-width="2" stroke-linecap="round"/>
+              <path d="M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <p>悬停在刻度上预览问题，点顶部图标展开列表。<br />看不到刻度？试试收起侧边栏或放大窗口。</p>
+          </div>
+        </div>
         <label class="feature">
-          <span><strong>Project Colors</strong><small>为项目设置专属颜色</small></span>
-          <input type="checkbox" id="projectColors" aria-describedby="foundation-note" />
+          <span><strong>项目上色 <span lang="en">Project Colors</span></strong><small>右键点击侧边栏里的项目，选择颜色。</small></span>
+          <input type="checkbox" id="projectColors" />
         </label>
         <label class="feature">
-          <span><strong>Chat Colors</strong><small>为单个聊天设置颜色</small></span>
-          <input type="checkbox" id="chatColors" aria-describedby="foundation-note" />
-        </label>
-        <label class="feature">
-          <span><strong>Codex Cloud Colors</strong><small>为 Codex 对话和任务设置颜色</small></span>
-          <input type="checkbox" id="codexCloudColors" aria-describedby="foundation-note" />
-        </label>
-        <label class="feature">
-          <span><strong>Chat Navigation</strong><small>搜索问题，快速回到对话中的位置</small></span>
-          <input type="checkbox" id="chatNavigation" aria-describedby="foundation-note" />
+          <span><strong>Codex 上色 <span lang="en">Codex Cloud Colors</span></strong><small>为 Codex 对话和任务设置颜色。</small></span>
+          <input type="checkbox" id="codexCloudColors" />
         </label>
       </fieldset>
+      <p id="status" role="status" aria-live="polite">正在读取设置…</p>
       <fieldset id="history-backup" disabled>
         <legend>本地数据</legend>
         <label class="feature"><span><strong>本地备份问题目录</strong><small>仅存问题预览与标识，不存助手回答。<br />最多 8 个会话，每个 300 条。</small></span><input type="checkbox" id="navigationBackup" /></label>
@@ -39,8 +56,6 @@
       <p id="backup-status" role="status" aria-live="polite"></p>
       <a class="library-link" href="../bookmarks/index.html" target="_blank" rel="noopener">问题书签库 <span aria-hidden="true">↗</span></a>
       <a class="library-link" href="../color-overview/index.html" target="_blank" rel="noopener">已标色条目 <span aria-hidden="true">↗</span></a>
-      <p id="foundation-note" class="note">侧边栏右键选色 · 对话左侧查看问题导航</p>
-      <p id="status" role="status" aria-live="polite">正在读取设置…</p>
       <details id="preferences-backup">
         <summary>配置备份与迁移</summary>
         <small>用本地 JSON 文件迁移功能开关、已应用颜色和常用色。</small>
