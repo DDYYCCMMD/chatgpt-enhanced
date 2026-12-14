@@ -14,7 +14,7 @@ h1 { margin: 0 0 28px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.03em
 label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
   color: inherit; background: transparent; font: inherit; }
-input:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 p { margin: 12px 0; color: var(--muted); font-size: 13px; }
 section { margin-top: 28px; }
 h2 { margin: 0 0 6px; color: var(--muted); font-size: 13px; font-weight: 600; }

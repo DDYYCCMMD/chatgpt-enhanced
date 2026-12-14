@@ -9,6 +9,7 @@ export default defineConfig({
     rollupOptions: { input: {
       popup: resolve(import.meta.dirname, 'src/popup/index.html'),
       bookmarks: resolve(import.meta.dirname, 'src/bookmarks/index.html'),
+      colorOverview: resolve(import.meta.dirname, 'src/color-overview/index.html'),
     } },
   },
 });

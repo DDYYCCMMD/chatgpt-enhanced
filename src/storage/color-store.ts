@@ -1,5 +1,7 @@
 import { parseColor } from '../shared/sidebar-colors/palette.ts';
 import type { Color, ColorMap } from '../shared/sidebar-colors/palette.ts';
+import { COLOR_ITEM_DETAILS_PREFIX, parseColorItemDetails } from './color-item-details.ts';
+import type { ColorItemDetails } from './color-item-details.ts';
 
 export function createColorStore(prefix: string, isId: (id: string) => boolean) {
   function parse(values: Record<string, unknown>): ColorMap {
@@ -13,18 +15,27 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     return result;
   }
 
-  async function save(id: string, color: Color | null): Promise<void> {
+  async function save(id: string, color: Color | null, details?: ColorItemDetails): Promise<void> {
     const normalized = parseColor(color);
     if (!isId(id) || id !== id.toLowerCase() || (color !== null && !normalized)) {
       throw new Error('Invalid sidebar color preference');
     }
     const key = `${prefix}${id}`;
-    const stored = await chrome.storage.local.get(key);
+    const detailsKey = `${COLOR_ITEM_DETAILS_PREFIX}${key}`;
+    const stored = await chrome.storage.local.get([key, detailsKey]);
     if (normalized === null) {
-      if (Object.hasOwn(stored, key)) await chrome.storage.local.remove(key);
-    } else if (stored[key] !== normalized) {
-      await chrome.storage.local.set({ [key]: normalized });
+      const keys = [key, detailsKey].filter((name) => Object.hasOwn(stored, name));
+      if (keys.length) await chrome.storage.local.remove(keys);
+      return;
     }
+    const writes: Record<string, unknown> = {};
+    if (stored[key] !== normalized) writes[key] = normalized;
+    if (details) {
+      const previous = parseColorItemDetails(stored[detailsKey]);
+      const next = { ...previous, ...parseColorItemDetails(details) };
+      if (next.title !== previous.title || next.path !== previous.path) writes[detailsKey] = next;
+    }
+    if (Object.keys(writes).length) await chrome.storage.local.set(writes);
   }
 
   function observe(

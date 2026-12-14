@@ -38,10 +38,10 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .note { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 11px; }
 #status, #backup-status { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
 #backup-status:empty { display: none; }
-.bookmark-library-link { display: flex; justify-content: space-between; margin: 0 0 12px; padding: 8px 12px;
+.library-link { display: flex; justify-content: space-between; margin: 0 0 12px; padding: 8px 12px;
   border: 1px solid var(--border); border-radius: 10px; color: inherit; font-weight: 600; text-decoration: none; }
-.bookmark-library-link:hover { background: var(--hover); }
-.bookmark-library-link:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+.library-link:hover { background: var(--hover); }
+.library-link:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
 details { border-top: 1px solid var(--border); padding-top: 12px; }
 summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--muted); font-size: 11px; list-style: none; }
 summary::-webkit-details-marker { display: none; }

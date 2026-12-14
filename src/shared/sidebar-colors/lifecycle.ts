@@ -6,6 +6,7 @@ import { rowAtTarget } from './dom.ts';
 import { createColorMenu } from './menu.ts';
 import { createSidebarColorFilter } from './filter.ts';
 import { createHighlightRenderer } from './highlights.ts';
+import { describeColorRow } from './item-details.ts';
 import { watchSidebar } from './sidebar.ts';
 import type { LastContext } from '../page-status.ts';
 
@@ -91,15 +92,17 @@ function createHost(document: Document, window: Window) {
       x: keyboard ? bounds.left : event.clientX, y: keyboard ? bounds.bottom : event.clientY,
       selected: state.colors[row.id],
       onSelect: async (color) => {
-        const valid = state.active && row.element.isConnected && watcher.roots().some((root) => root.isConnected
-          && state.adapter.discover(root).some((current) => current.element === row.element && current.id === row.id));
-        if (!valid) { menu.close(); throw new Error('Sidebar row identity changed'); }
+        const current = state.active && row.element.isConnected && watcher.roots()
+          .filter((root) => root.isConnected && root.contains(row.element))
+          .flatMap(state.adapter.discover)
+          .find((candidate) => candidate.element === row.element && candidate.id === row.id);
+        if (!current) { menu.close(); throw new Error('Sidebar row identity changed'); }
         const previous = state.colors[row.id];
         if (color) state.colors[row.id] = color;
         else delete state.colors[row.id];
         state.renderer.renderHighlights(state.rows, state.colors);
         renderFilter(watcher.roots());
-        try { await state.adapter.store.save(row.id, color); }
+        try { await state.adapter.store.save(row.id, color, color ? describeColorRow(state.adapter.kind, current) : undefined); }
         catch (error) {
           if (state.active) {
             if (previous) state.colors[row.id] = previous;

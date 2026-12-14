@@ -1,4 +1,4 @@
-import './style.css';
+import '../shared/library-page.css';
 import { bindBookmarkLibrary } from './library.ts';
 
 let dispose = bindBookmarkLibrary(document);

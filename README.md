@@ -98,6 +98,12 @@ Once a recognized sidebar row has a color, a row of swatches appears at the top 
 
 Click **全部** (All) to restore the list in its original order. The filter uses the rows ChatGPT has rendered and leaves native expansion controls in their current state. Clear the filter and expand a collapsed Project if you need to find chats ChatGPT has yet to render. Filter selection is kept on the current page and resets on refresh.
 
+### Browse all colored items
+
+In the extension popup, open **已标色条目** (Colored items). The extension lists locally saved Project, Chat, and Codex Cloud colors, including entries outside the visible sidebar. Click **全部** or a color to filter across the three groups. Click an item to open it in a new tab.
+
+Selecting a color also saves the row's sidebar name and matching ChatGPT path when available. Older color records show a short ID until you select a color on that row again. The overview uses browser-local storage, and sidebar names and paths are excluded from settings exports. Resetting a row's color also removes it from the overview.
+
 Direct right-click opens the color menu on a reliably identified Project/Chat whose color feature is enabled. No modifier key is required. Native three-dot controls, unrecognized items, disabled features, and other page areas keep their original behavior. Click outside or press Escape to dismiss. Keyboard context-menu opening depends on Chrome and the native row. In the preset menu, arrows/Home/End navigate, Enter/Space selects, and Tab closes it. In the custom editor, Tab moves between controls. A failed save rolls back the highlight and displays a retry message.
 
 Sidebar Colors does not handle host left-click events, so normal sidebar navigation stays native. Chat Navigation handles only its own panel controls. Nested three-dot/menu controls and unrecognized items keep native context behavior. There is one shared context listener, one menu, and one sidebar watcher across the color features.
@@ -213,12 +219,13 @@ src/features/chat-navigation/   Discovery, previews, panel/layout, scrolling, ac
 src/shared/sidebar-colors/      Palette, menu, filter, rendering, sidebar watcher, shared lifecycle
 src/storage/                    Toggle settings, namespaced row colors, and local favorite colors
 src/popup/                      Independent feature toggles
+src/color-overview/             Local directory of colored sidebar items
 scripts/                        Vite build orchestration
 tests/                          Storage/DOM regression fixtures and diagnostics tests
 docs/                           Architecture and safe diagnosis
 ```
 
-Only `storage` permission is requested. No backend, telemetry, OpenAI API, external assets, runtime network requests, or application-internal APIs/state access are added. Default persistent data consists of feature booleans, stable item IDs and preset color names. With the separate, off-by-default local directory backup enabled, bounded user-question previews, identifiers and position hints are also saved to `chrome.storage.local` (up to eight conversations, 300 entries each). This is a question directory, not a full conversation backup; session layout samples are never persisted. Sidebar Colors reads navigation attributes and adds namespaced row attributes and owned style/menu nodes. When enabled, Chat Navigation additionally reads only visible user-message text in the active rendered conversation and builds an ephemeral Shadow DOM panel. It never reads assistant bodies, saves full transcripts, requests backend history, or changes underlying Project/conversation data. With backups off, question summaries remain in page memory. Disabling backup stops reads/writes but keeps existing records; the separate clear action disables backup and removes those records.
+Only `storage` permission is requested. No backend, telemetry, OpenAI API, external assets, runtime network requests, or application-internal APIs/state access are added. Persistent sidebar data includes feature settings, stable item IDs, selected colors, and available sidebar names and paths for items you color. With the separate, off-by-default local directory backup enabled, bounded user-question previews, identifiers and position hints are also saved to `chrome.storage.local` (up to eight conversations, 300 entries each). This is a question directory, not a full conversation backup; session layout samples are never persisted. Sidebar Colors reads navigation attributes and adds namespaced row attributes and owned style/menu nodes. When enabled, Chat Navigation additionally reads only visible user-message text in the active rendered conversation and builds an ephemeral Shadow DOM panel. It never reads assistant bodies, saves full transcripts, requests backend history, or changes underlying Project/conversation data. With backups off, question summaries remain in page memory. Disabling backup stops reads/writes but keeps existing records; the separate clear action disables backup and removes those records.
 
 See [architecture](docs/architecture.md), [Vite build documentation](https://vite.dev/guide/build.html), and [Chrome storage API documentation](https://developer.chrome.com/docs/extensions/reference/api/storage).
 

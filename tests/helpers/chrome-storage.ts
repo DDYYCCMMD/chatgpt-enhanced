@@ -27,12 +27,15 @@ export function mockChromeStorage(initial: Record<string, unknown> = {}) {
       }
       emit(changes);
     },
-    remove: async (key: string) => {
+    remove: async (keys: string | string[]) => {
       if (state.failWrite) throw new Error('Storage unavailable');
       state.removals++;
-      const oldValue = values[key];
-      delete values[key];
-      emit({ [key]: { oldValue } });
+      const changes: Changes = {};
+      for (const key of typeof keys === 'string' ? [keys] : keys) {
+        changes[key] = { oldValue: values[key] };
+        delete values[key];
+      }
+      emit(changes);
     },
   };
   Object.defineProperty(globalThis, 'chrome', {
