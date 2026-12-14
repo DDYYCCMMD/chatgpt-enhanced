@@ -125,7 +125,9 @@ Language, sidebar titles, paths and question list backups stay local.
 | Chrome’s menu opens on right-click | Check the matching toggle. Right-click the row itself. Unrecognized rows and nested controls keep their native behavior. |
 | A colored item says **Title pending** | Enable its color feature and expand the relevant project or history in ChatGPT. The title fills in when the row appears. |
 
-Still stuck? Open **Page diagnostics → Check current page** on the affected tab. [Report an issue](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) with the extension and Chrome versions, OS, steps, expected result and actual behavior. Redact titles, IDs and message text. Keep exported files private.
+Still stuck? Open **Page diagnostics → Check current page** on the affected tab. [Report a bug](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=bug_report.yml) with the steps and relevant status lines. Reports are public. Redact titles, IDs and message text. Keep exported files private.
+
+[Suggest a feature](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=feature_request.yml) · [Browse existing issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues)
 
 ## Development
 

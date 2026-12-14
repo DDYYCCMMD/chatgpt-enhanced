@@ -125,7 +125,9 @@ ChatGPT 可能只加载长对话的一部分，扫描也可能漏掉早期问题
 | 右键仍弹出 Chrome 菜单 | 检查对应开关，直接右键点击条目本身。无法识别的条目和行内操作按钮会保留原有行为。 |
 | 已标色条目显示「待同步标题」 | 开启对应上色功能，在 ChatGPT 侧边栏展开相关项目或历史列表。条目显示后，扩展会尝试补齐标题。 |
 
-仍有问题时，停留在出问题的标签页，打开扩展弹窗，点击「页面诊断 → 检查当前页」。[提交反馈](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues)时，请写明扩展版本、Chrome 版本、操作系统、复现步骤、预期和实际结果。请遮盖聊天标题、标识和消息内容，不要附上配置文件。
+仍有问题时，停留在出问题的标签页，打开扩展弹窗，点击「页面诊断 → 检查当前页」。[报告问题](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=bug_report.yml)时，请写明复现步骤，可附上相关诊断状态。反馈公开可见，请遮盖聊天标题、标识符和消息内容，不要附上备份文件。
+
+[提出功能建议](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=feature_request.yml) · [查看已有问题](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues)
 
 ## 开发与测试
 
