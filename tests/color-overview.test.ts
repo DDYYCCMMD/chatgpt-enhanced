@@ -255,3 +255,121 @@ test('the editor can retry a failed save and respects a color removed by another
   assert.equal(storage.values[codexKey], undefined);
   assert.match(document.getElementById('manage-status')!.textContent!, /已更新/);
 });
+
+test('title search combines with color and type filters while storage changes update the cached rows', async (t) => {
+  const storage = mockChromeStorage({
+    [projectKey]: 'red', [detailsKey(projectKey)]: { title: '旅行 ＡＩ 计划' },
+    [chatKey]: 'blue', [detailsKey(chatKey)]: { title: 'AI 旅行清单' },
+    [codexKey]: 'red', [detailsKey(codexKey)]: { title: 'Other task' },
+  });
+  const read = storage.state.read;
+  const reads: (string | string[] | null)[] = [];
+  storage.state.read = (keys) => { reads.push(keys); return read(keys); };
+  const overview = new JSDOM(html);
+  const { document } = overview.window;
+  const close = bindColorOverview(document);
+  t.after(() => { close(); overview.window.close(); });
+  const links = () => [...document.querySelectorAll<HTMLAnchorElement>('#results a')];
+  const filter = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('#colors button')].find((b) => b.textContent === name)!.click();
+  const search = document.querySelector<HTMLInputElement>('#item-search')!;
+  const kind = document.querySelector<HTMLSelectElement>('#item-kind')!;
+  await tick();
+  search.value = '  ai　旅行  ';
+  search.dispatchEvent(new overview.window.Event('input'));
+  assert.equal(links().length, 2);
+  filter('Red');
+  assert.equal(links().length, 1);
+  const projectLink = links()[0]!;
+  assert.match(projectLink.textContent!, /旅行 ＡＩ 计划/);
+  await storage.local.set({ 'navigation.backup.v1.test': { preview: 'unrelated' }, [detailsKey(codexKey)]: { title: 'Different task' } });
+  assert.equal(links()[0], projectLink, 'changes to an excluded item do not replace visible rows');
+
+  kind.value = 'chat';
+  kind.dispatchEvent(new overview.window.Event('change'));
+  assert.equal(links().length, 0);
+  filter('全部');
+  assert.match(links()[0]!.textContent!, /AI 旅行清单/);
+  await storage.local.set({ [detailsKey(chatKey)]: { title: '旅行攻略' } });
+  assert.equal(links().length, 0);
+  assert.match(document.getElementById('status')!.textContent!, /没有符合/);
+  assert.deepEqual(reads, [null]);
+});
+
+test('initial overview snapshot applies changes that arrived during the storage read', async (t) => {
+  const original = { [chatKey]: 'green', [detailsKey(chatKey)]: { title: 'Old chat' }, [projectKey]: 'yellow' };
+  const storage = mockChromeStorage(original);
+  let finishRead!: (value: Record<string, unknown>) => void;
+  storage.state.read = () => new Promise((resolve) => { finishRead = resolve; });
+  const overview = new JSDOM(html);
+  const close = bindColorOverview(overview.window.document);
+  t.after(() => { close(); overview.window.close(); });
+  await storage.local.remove([chatKey, detailsKey(chatKey)]);
+  await storage.local.set({ [projectKey]: 'blue', [detailsKey(projectKey)]: { title: 'New project title' }, 'chatColors.v1.__proto__': 'red' });
+  finishRead(original);
+  await tick();
+  const { document } = overview.window;
+  assert.equal(document.querySelectorAll('#results a').length, 1);
+  assert.match(document.querySelector('#results a')!.textContent!, /New project title/);
+  assert.deepEqual([...document.querySelectorAll('#colors button')].map((b) => b.textContent), ['全部', 'Blue']);
+});
+
+test('bulk actions apply only to visible selections, confirm reset, and batch writes across item types', async (t) => {
+  const storage = mockChromeStorage({
+    [projectKey]: 'red', [detailsKey(projectKey)]: { title: '旅行项目' },
+    [chatKey]: 'blue', [detailsKey(chatKey)]: { title: '旅行清单' },
+    [codexKey]: 'purple', [detailsKey(codexKey)]: { title: '部署任务' },
+  });
+  const read = storage.state.read;
+  const reads: (string | string[] | null)[] = [];
+  storage.state.read = (keys) => { reads.push(keys); return read(keys); };
+  const overview = new JSDOM(html);
+  const { document } = overview.window;
+  const edit = document.querySelector<HTMLDialogElement>('#color-editor')!;
+  const remove = document.querySelector<HTMLDialogElement>('#batch-remove-dialog')!;
+  installDialogTestMethods(edit);
+  installDialogTestMethods(remove);
+  const close = bindColorOverview(document);
+  t.after(() => { close(); overview.window.close(); });
+  const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
+  const select = document.querySelector<HTMLInputElement>('#select-visible')!;
+  const search = document.querySelector<HTMLInputElement>('#item-search')!;
+  await tick();
+  button('#manage').click();
+  select.click();
+  assert.match(document.getElementById('batch-count')!.textContent!, /已选 3 项/);
+  search.value = '旅行';
+  search.dispatchEvent(new overview.window.Event('input'));
+  assert.match(document.getElementById('batch-count')!.textContent!, /已选 2 项/);
+  button('#batch-edit').click();
+  assert.equal(edit.open, true);
+  assert.match(document.getElementById('editor-item')!.textContent!, /2 项/);
+  assert.equal(document.querySelector<HTMLInputElement>('#editor-hex')!.value, '', 'mixed colors require an explicit choice');
+  button('#editor-presets button:nth-child(4)').click();
+  button('#editor-form button[type="submit"]').click();
+  await tick();
+  assert.deepEqual(reads, [null, [projectKey, chatKey]]);
+  assert.equal(storage.state.writes, 1);
+  assert.equal(storage.values[projectKey], 'green');
+  assert.equal(storage.values[chatKey], 'green');
+  assert.equal(storage.values[codexKey], 'purple');
+  assert.deepEqual(storage.values[detailsKey(chatKey)], { title: '旅行清单' });
+  assert.match(document.getElementById('batch-count')!.textContent!, /已选 0 项/);
+
+  select.click();
+  button('#batch-remove').click();
+  assert.equal(remove.open, true);
+  assert.match(document.getElementById('batch-remove-summary')!.textContent!, /2 项/);
+  button('#batch-remove-cancel').click();
+  assert.equal(storage.state.removals, 0);
+  button('#batch-remove').click();
+  await storage.local.set({ [projectKey]: 'yellow' });
+  button('#batch-remove-confirm').click();
+  await tick();
+  assert.equal(remove.open, false);
+  assert.equal(storage.state.removals, 1);
+  assert.equal(storage.values[projectKey], 'yellow', 'a concurrent edit is skipped');
+  assert.equal(storage.values[codexKey], 'purple');
+  assert.equal(storage.values[chatKey], undefined);
+  assert.equal(storage.values[detailsKey(chatKey)], undefined);
+  assert.match(document.getElementById('manage-status')!.textContent!, /取消 1 项.*1 项已更新并跳过/);
+});

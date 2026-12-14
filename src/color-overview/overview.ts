@@ -1,55 +1,26 @@
-import { colorItemPath } from '../shared/sidebar-colors/item-details.ts';
 import { COLORS, COLOR_LABELS, colorToHex } from '../shared/sidebar-colors/palette.ts';
-import type { Color, HexColor } from '../shared/sidebar-colors/palette.ts';
-import { chatColorStore } from '../storage/chat-colors.ts';
-import { codexCloudColorStore } from '../storage/codex-cloud-colors.ts';
-import { COLOR_ITEM_DETAILS_PREFIX, parseColorItemDetails } from '../storage/color-item-details.ts';
-import type { ColorStore } from '../storage/color-store.ts';
-import { FAVORITE_COLOR_PREFIX, parseFavoriteColors } from '../storage/favorite-colors.ts';
-import { projectColorStore } from '../storage/project-colors.ts';
-import { bindColorEditor } from './editor.ts';
-
-const groups = [
-  { kind: 'project', label: '项目', store: projectColorStore },
-  { kind: 'chat', label: '聊天', store: chatColorStore },
-  { kind: 'codex-cloud', label: 'Codex Cloud', store: codexCloudColorStore },
-] as const;
+import type { HexColor } from '../shared/sidebar-colors/palette.ts';
+import { normalizeTitle, observeColorOverview } from './items.ts';
+import type { ColoredItem, ColorOverviewSnapshot } from './items.ts';
+import { bindColorManagement } from './management.ts';
 
 const presets = new Map(COLORS.map((preset) => [colorToHex(preset), COLOR_LABELS[preset]]));
 
-function readGroups(values: Record<string, unknown>) {
-  return groups.map(({ kind, label, store }) => ({
-    label,
-    store,
-    items: Object.entries(store.parse(values)).map(([id, color]) => {
-      const details = parseColorItemDetails(values[`${COLOR_ITEM_DETAILS_PREFIX}${store.prefix}${id}`]);
-      return { id, savedColor: color, title: details.title ?? `待同步标题 · ${id.slice(-8)}`,
-        missingTitle: !details.title, color: colorToHex(color),
-        href: new URL(colorItemPath(kind, id, details.path), 'https://chatgpt.com').href };
-    }).sort((a, b) => a.title.localeCompare(b.title, 'zh-CN') || a.href.localeCompare(b.href)),
-  }));
-}
-
-type ColoredItem = ReturnType<typeof readGroups>[number]['items'][number];
-
 export function bindColorOverview(document: Document): () => void {
-  const colors = document.querySelector<HTMLElement>('#colors')!;
-  const results = document.querySelector<HTMLElement>('#results')!;
-  const status = document.querySelector<HTMLElement>('#status')!;
-  const titleSyncNote = document.querySelector<HTMLElement>('#title-sync-note')!;
-  const manage = document.querySelector<HTMLButtonElement>('#manage')!;
-  const manageStatus = document.getElementById('manage-status')!;
+  const filters = document.getElementById('item-filters')!;
+  const search = document.querySelector<HTMLInputElement>('#item-search')!;
+  const kind = document.querySelector<HTMLSelectElement>('#item-kind')!;
+  const colors = document.getElementById('colors')!;
+  const results = document.getElementById('results')!;
+  const status = document.getElementById('status')!;
+  const titleSyncNote = document.getElementById('title-sync-note')!;
   const buttons = new Map<HexColor | null, HTMLButtonElement>();
-  const editButtons = new Map<string, HTMLButtonElement>();
-  const resetButtons = new Map<string, HTMLButtonElement>();
-  const resetting = new Set<string>();
-  const editor = bindColorEditor(document);
-  let favorites: ReturnType<typeof parseFavoriteColors> = [];
-  let currentGroups: ReturnType<typeof readGroups> = [];
+  const controller = new document.defaultView!.AbortController();
+  let snapshot: ColorOverviewSnapshot = { groups: [], favorites: [] };
+  let visible: readonly ColoredItem[] = [];
   let selected: HexColor | null = null;
-  let managing = false;
-  let disposed = false;
-  let generation = 0;
+  let hasItems = false;
+  const management = bindColorManagement(document, () => snapshot.favorites, () => renderResults(true));
 
   function swatch(color: HexColor): HTMLSpanElement {
     const dot = document.createElement('span');
@@ -59,102 +30,56 @@ export function bindColorOverview(document: Document): () => void {
     return dot;
   }
 
-  async function changeColor(item: ColoredItem, store: ColorStore, color: Color | null): Promise<void> {
-    const changed = await store.changeExistingColor(item.id, item.savedColor, color);
-    if (disposed) return;
-    manageStatus.textContent = changed ? (color ? '颜色已保存。' : '已取消标色。') : '这条标色记录已更新，请重试。';
-    await refresh();
+  function createRow(item: ColoredItem): HTMLLIElement {
+    const row = document.createElement('li');
+    row.className = 'colored-row';
+    const link = document.createElement('a');
+    link.href = item.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const name = document.createElement('span');
+    name.className = 'item-name';
+    name.append(swatch(item.color), document.createTextNode(item.title));
+    const arrow = document.createElement('span');
+    arrow.className = 'open';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    link.append(name, arrow);
+    row.append(link);
+    if (management.managing()) management.attachRow(row, item);
+    return row;
   }
 
-  function rowActions(item: ColoredItem, store: ColorStore): HTMLElement {
-    const key = `${store.prefix}${item.id}`;
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-    const edit = document.createElement('button');
-    const reset = document.createElement('button');
-    edit.type = reset.type = 'button';
-    edit.className = reset.className = 'control';
-    edit.textContent = '改色';
-    reset.textContent = '取消标色';
-    edit.setAttribute('aria-label', `修改 ${item.title} 的颜色`);
-    reset.setAttribute('aria-label', `取消 ${item.title} 的标色`);
-    edit.disabled = reset.disabled = resetting.has(key);
-    editButtons.set(key, edit);
-    resetButtons.set(key, reset);
-    const restoreRowFocus = () => {
-      const order = [...editButtons.keys()];
-      const position = order.indexOf(key);
-      const alternate = order[position + 1] ?? order[position - 1];
-      return () => (editButtons.get(key) ?? (alternate ? editButtons.get(alternate) : undefined) ?? manage).focus();
-    };
-    edit.addEventListener('click', () => {
-      manageStatus.textContent = '';
-      editor.open(item.title, item.savedColor, favorites, {
-        apply: (color) => changeColor(item, store, color), restoreFocus: restoreRowFocus(),
-      });
-    });
-    reset.addEventListener('click', () => {
-      if (resetting.has(key)) return;
-      resetting.add(key);
-      manageStatus.textContent = '';
-      edit.disabled = reset.disabled = true;
-      const restoreFocus = restoreRowFocus();
-      void changeColor(item, store, null).catch(() => {
-        if (!disposed) manageStatus.textContent = '取消标色失败，请重试。';
-      }).finally(() => {
-        resetting.delete(key);
-        if (disposed) return;
-        const currentEdit = editButtons.get(key);
-        const currentReset = resetButtons.get(key);
-        if (currentEdit) currentEdit.disabled = false;
-        if (currentReset) currentReset.disabled = false;
-        if (document.activeElement === reset || document.activeElement === document.body) restoreFocus();
-      });
-    });
-    actions.append(edit, reset);
-    return actions;
-  }
-
-  function renderResults(): void {
-    results.replaceChildren();
-    editButtons.clear();
-    resetButtons.clear();
-    let count = 0;
+  function renderResults(force = false): void {
+    const terms = normalizeTitle(search.value).trim().split(/\s+/u).filter(Boolean);
     let missingTitle = false;
-    for (const { label, store, items } of currentGroups) {
-      const matching = items.filter(({ color }) => !selected || color === selected);
-      if (!matching.length) continue;
-      count += matching.length;
+    const matching = snapshot.groups.filter((group) => !kind.value || kind.value === group.kind)
+      .map(({ label, items }) => ({ label, items: items.filter((item) => {
+        if (selected && selected !== item.color) return false;
+        missingTitle ||= item.missingTitle;
+        return terms.every((term) => item.searchTitle.includes(term));
+      }) }));
+    const next = matching.flatMap(({ items }) => items);
+    management.updateVisible(next, hasItems);
+    titleSyncNote.hidden = !missingTitle;
+    const summary = next.length ? `${next.length} 个条目` : hasItems ? '没有符合当前搜索和筛选条件的条目。'
+      : '还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。';
+    if (status.textContent !== summary) status.textContent = summary;
+    if (!force && next.length === visible.length && next.every((item, index) => item === visible[index])) return;
+    visible = next;
+    management.resetRows();
+    const fragment = document.createDocumentFragment();
+    for (const { label, items } of matching) {
+      if (!items.length) continue;
       const section = document.createElement('section');
       const heading = document.createElement('h2');
       heading.textContent = label;
       const list = document.createElement('ul');
-      for (const item of matching) {
-        const { color, href, title } = item;
-        missingTitle ||= item.missingTitle;
-        const row = document.createElement('li');
-        row.className = 'colored-row';
-        const link = document.createElement('a');
-        link.href = href;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        const name = document.createElement('span');
-        name.className = 'item-name';
-        name.append(swatch(color), document.createTextNode(title));
-        const arrow = document.createElement('span');
-        arrow.className = 'open';
-        arrow.setAttribute('aria-hidden', 'true');
-        arrow.textContent = '↗';
-        link.append(name, arrow);
-        row.append(link);
-        if (managing) row.append(rowActions(item, store));
-        list.append(row);
-      }
+      for (const item of items) list.append(createRow(item));
       section.append(heading, list);
-      results.append(section);
+      fragment.append(section);
     }
-    titleSyncNote.hidden = !missingTitle;
-    status.textContent = count ? `${count} 个条目` : '还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。';
+    results.replaceChildren(fragment);
   }
 
   function updateSelection(): void {
@@ -162,24 +87,14 @@ export function bindColorOverview(document: Document): () => void {
     renderResults();
   }
 
-  function toggleManage(): void {
-    managing = !managing;
-    manage.setAttribute('aria-pressed', String(managing));
-    manage.textContent = managing ? '完成' : '管理';
-    manageStatus.textContent = '';
-    manage.hidden = !managing && currentGroups.every(({ items }) => !items.length);
-    renderResults();
-  }
-
-  function render(values: Record<string, unknown>): void {
-    currentGroups = readGroups(values);
-    favorites = parseFavoriteColors(values).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-    const available = new Set(currentGroups.flatMap(({ items }) => items.map(({ color }) => color)));
+  function render(state: ColorOverviewSnapshot): void {
+    snapshot = state;
+    const available = new Set(state.groups.flatMap(({ items }) => items.map(({ color }) => color)));
+    hasItems = available.size > 0;
+    filters.hidden = colors.hidden = !hasItems;
+    if (selected && !available.has(selected)) selected = null;
     const presetColors = [...presets.keys()].filter((color) => available.has(color));
     const customColors = [...available].filter((color) => !presets.has(color)).sort();
-    if (selected && !available.has(selected)) selected = null;
-    colors.hidden = available.size === 0;
-    manage.hidden = available.size === 0 && !managing;
     const options = [null, ...presetColors, ...customColors];
     if (options.length !== buttons.size || options.some((color) => !buttons.has(color))) {
       buttons.clear();
@@ -197,38 +112,20 @@ export function bindColorOverview(document: Document): () => void {
     updateSelection();
   }
 
-  async function refresh(): Promise<void> {
-    const revision = ++generation;
-    try {
-      const values = await chrome.storage.local.get(null);
-      if (revision === generation) render(values);
-    } catch {
-      if (revision === generation) {
-        results.replaceChildren();
-        colors.hidden = true;
-        manage.hidden = true;
-        titleSyncNote.hidden = true;
-        status.textContent = '读取标色记录失败。请重新打开此页。';
-      }
-    }
-  }
-
-  const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
-    if (area === 'local' && Object.keys(changes).some((key) => key.startsWith(COLOR_ITEM_DETAILS_PREFIX)
-      || key.startsWith(FAVORITE_COLOR_PREFIX)
-      || groups.some(({ store }) => key.startsWith(store.prefix)))) void refresh();
-  };
-  manage.addEventListener('click', toggleManage);
-  chrome.storage.onChanged.addListener(onChanged);
-  void refresh();
+  search.addEventListener('input', () => renderResults(), { signal: controller.signal });
+  kind.addEventListener('change', () => renderResults(), { signal: controller.signal });
+  const stop = observeColorOverview(render, () => {
+    filters.hidden = colors.hidden = titleSyncNote.hidden = true;
+    status.textContent = '读取标色记录失败。请重新打开此页。';
+  });
   return () => {
-    disposed = true;
-    generation++;
-    manage.removeEventListener('click', toggleManage);
-    manage.textContent = '管理';
-    manage.setAttribute('aria-pressed', 'false');
-    manageStatus.textContent = '';
-    editor.dispose();
-    chrome.storage.onChanged.removeListener(onChanged);
+    controller.abort();
+    stop();
+    management.dispose();
+    snapshot = { groups: [], favorites: [] };
+    visible = [];
+    buttons.clear();
+    results.replaceChildren();
+    colors.replaceChildren();
   };
 }

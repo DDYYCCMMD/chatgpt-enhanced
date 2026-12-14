@@ -12,10 +12,25 @@
         <h1>已标色条目</h1>
         <button id="manage" class="control" type="button" aria-pressed="false" aria-controls="results" hidden>管理</button>
       </header>
+      <div id="item-filters" hidden>
+        <input id="item-search" type="search" placeholder="搜索标题" aria-label="搜索已标色条目的标题" autocomplete="off" />
+        <select id="item-kind" aria-label="按条目类型筛选">
+          <option value="">全部类型</option>
+          <option value="project">项目</option>
+          <option value="chat">聊天</option>
+          <option value="codex-cloud">Codex Cloud</option>
+        </select>
+      </div>
       <div id="colors" role="group" aria-label="按颜色筛选" hidden></div>
       <p id="status" role="status">正在读取本机标色记录…</p>
       <p id="title-sync-note" hidden>ChatGPT 侧边栏显示条目后会自动补齐标题。可展开更多聊天或项目来显示较早的条目。</p>
       <p id="manage-status" role="status"></p>
+      <div id="batch-controls" role="group" aria-label="批量管理" hidden>
+        <label><input id="select-visible" type="checkbox" />全选当前结果</label>
+        <span id="batch-count" aria-live="polite">已选 0 项</span>
+        <button id="batch-edit" class="control" type="button" disabled>批量改色</button>
+        <button id="batch-remove" class="control" type="button" disabled>批量取消标色</button>
+      </div>
       <div id="results"></div>
     </main>
     <dialog id="color-editor" aria-labelledby="editor-title" aria-describedby="editor-item">
@@ -36,6 +51,15 @@
           </div>
         </fieldset>
       </form>
+    </dialog>
+    <dialog id="batch-remove-dialog" aria-labelledby="batch-remove-title" aria-describedby="batch-remove-summary">
+      <h2 id="batch-remove-title">批量取消标色</h2>
+      <p id="batch-remove-summary"></p>
+      <p id="batch-remove-error" role="status"></p>
+      <div class="editor-actions">
+        <button id="batch-remove-cancel" class="control" type="button" autofocus>返回</button>
+        <button id="batch-remove-confirm" class="control primary" type="button">取消标色</button>
+      </div>
     </dialog>
   </body>
 </html>

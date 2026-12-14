@@ -15,19 +15,21 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     return result;
   }
 
-  async function writeColor(id: string, color: Color | null, details?: ColorItemDetails, expected?: Color): Promise<boolean> {
+  function keyForId(id: string): string {
+    if (!isId(id) || id !== id.toLowerCase()) throw new Error('Invalid sidebar color ID');
+    return `${prefix}${id}`;
+  }
+
+  async function save(id: string, color: Color | null, details?: ColorItemDetails): Promise<void> {
     const normalized = parseColor(color);
-    if (!isId(id) || id !== id.toLowerCase() || (color !== null && !normalized)) {
-      throw new Error('Invalid sidebar color preference');
-    }
-    const key = `${prefix}${id}`;
+    if (color !== null && !normalized) throw new Error('Invalid sidebar color preference');
+    const key = keyForId(id);
     const detailsKey = `${COLOR_ITEM_DETAILS_PREFIX}${key}`;
     const stored = await chrome.storage.local.get([key, detailsKey]);
-    if (expected !== undefined && parseColor(stored[key]) !== expected) return false;
     if (normalized === null) {
       const keys = [key, detailsKey].filter((name) => Object.hasOwn(stored, name));
       if (keys.length) await chrome.storage.local.remove(keys);
-      return true;
+      return;
     }
     const writes: Record<string, unknown> = {};
     if (stored[key] !== normalized) writes[key] = normalized;
@@ -37,15 +39,6 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
       if (next.title !== previous.title || next.path !== previous.path) writes[detailsKey] = next;
     }
     if (Object.keys(writes).length) await chrome.storage.local.set(writes);
-    return true;
-  }
-
-  async function save(id: string, color: Color | null, details?: ColorItemDetails): Promise<void> {
-    await writeColor(id, color, details);
-  }
-
-  function changeExistingColor(id: string, expected: Color, color: Color | null): Promise<boolean> {
-    return writeColor(id, color, undefined, expected);
   }
 
   async function fillMissingDetails(
@@ -104,7 +97,35 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     };
   }
 
-  return { prefix, parse, save, changeExistingColor, fillMissingDetails, observe };
+  return { prefix, keyForId, parse, save, fillMissingDetails, observe };
 }
 
 export type ColorStore = ReturnType<typeof createColorStore>;
+
+interface ExistingColorTarget {
+  store: ColorStore;
+  id: string;
+  savedColor: Color;
+}
+
+export async function changeExistingColors(items: readonly ExistingColorTarget[], color: Color | null) {
+  const normalized = parseColor(color);
+  if (color !== null && !normalized) throw new Error('Invalid sidebar color preference');
+  const expected = new Map(items.map((item) => [item.store.keyForId(item.id), item.savedColor]));
+  if (!expected.size) return { changed: 0, skipped: 0 };
+  const stored = await chrome.storage.local.get([...expected.keys()]);
+  const changed: string[] = [];
+  let skipped = 0;
+  for (const [key, previous] of expected) {
+    const current = parseColor(stored[key]);
+    // Only apply to colors the user saw when they opened the editor.
+    if (current !== previous) skipped++;
+    else if (current !== normalized) changed.push(key);
+  }
+  if (changed.length && normalized === null) {
+    await chrome.storage.local.remove(changed.flatMap((key) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]));
+  } else if (changed.length) {
+    await chrome.storage.local.set(Object.fromEntries(changed.map((key) => [key, normalized])));
+  }
+  return { changed: changed.length, skipped };
+}

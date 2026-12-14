@@ -102,7 +102,11 @@ Click **全部** (All) to restore the list in its original order. The filter use
 
 In the extension popup, open **已标色条目** (Colored items). The extension lists locally saved Project, Chat, and Codex Cloud colors, including entries outside the visible sidebar. Click **全部** or a color to filter across the three groups. Click an item to open it in a new tab.
 
+Search by title and combine the search with the type and color filters. Search uses the names already saved locally. The overview reads the saved records when opened, then updates its in-memory index from Chrome storage change events as items are colored, renamed in the stored details, or reset.
+
 Click **管理** (Manage) to edit an item's color directly in the overview. **改色** (Change color) offers presets, saved favorites, a color picker, and a HEX field. **取消标色** (Clear color) resets the item to its default appearance and removes it from the overview. Changes also appear in open ChatGPT tabs with the corresponding coloring feature enabled.
+
+In Manage mode, select individual rows or **全选当前结果** to recolor or clear multiple items. If a filter hides a selected item, the overview drops that selection. The batch editor shows the number of selected items, and clearing colors asks for confirmation. Items whose color changed elsewhere after the operation was opened are skipped.
 
 When a color feature is enabled, the extension fills in missing names and matching ChatGPT paths as its colored items appear in the sidebar. Existing colors are picked up automatically, and an open overview updates as titles become available. Expand ChatGPT's history or a Project to load older items whose titles have yet to sync. Selecting a color also records the current name when available. The overview uses browser-local storage, and sidebar names and paths are excluded from settings exports. Resetting a row's color also removes it from the overview.
 

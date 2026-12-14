@@ -99,7 +99,7 @@ export function bindColorEditor(document: Document) {
   }, { signal });
 
   return {
-    open(title: string, color: Color, savedFavorites: FavoriteColor[], next: NonNullable<typeof draft>): void {
+    open(title: string, color: Color | null, savedFavorites: FavoriteColor[], next: NonNullable<typeof draft>): void {
       draft = next;
       fields.disabled = false;
       itemTitle.textContent = title;
@@ -114,9 +114,16 @@ export function bindColorEditor(document: Document) {
         favorites.append(option);
       }
       favoriteLabel.hidden = savedFavorites.length === 0;
-      showColor(color);
+      if (color) showColor(color);
+      else {
+        picker.value = '#000000';
+        hex.value = '';
+        selectedPreset = undefined;
+        updatePresets();
+        clearError();
+      }
       if (!dialog.open) dialog.showModal();
-      (selectedPreset ? choices.get(selectedPreset) : picker)?.focus();
+      (selectedPreset ? choices.get(selectedPreset) : color ? picker : hex)?.focus();
     },
     dispose(): void {
       draft = undefined;
