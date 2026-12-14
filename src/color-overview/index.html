@@ -24,7 +24,10 @@
       <div id="colors" role="group" aria-label="按颜色筛选" hidden></div>
       <p id="status" role="status">正在读取本机标色记录…</p>
       <p id="title-sync-note" hidden>ChatGPT 侧边栏显示条目后会自动补齐标题。可展开更多聊天或项目来显示较早的条目。</p>
-      <p id="manage-status" role="status"></p>
+      <div class="manage-feedback">
+        <p id="manage-status" role="status" tabindex="-1"></p>
+        <button id="batch-undo" class="control" type="button" aria-label="撤销上一次批量操作" hidden>撤销</button>
+      </div>
       <div id="batch-controls" role="group" aria-label="批量管理" hidden>
         <label><input id="select-visible" type="checkbox" />全选当前结果</label>
         <span id="batch-count" aria-live="polite">已选 0 项</span>

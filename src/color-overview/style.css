@@ -33,6 +33,7 @@
 .row-actions { display: flex; align-items: center; flex: none; gap: 6px; padding-inline-end: 4px; }
 .row-actions .control { padding: 4px 8px; }
 .row-actions .control:last-child { border-color: transparent; color: var(--muted); }
+.manage-feedback { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 #manage-status:empty, #editor-error:empty, #batch-remove-error:empty { display: none; }
 
 #color-editor, #batch-remove-dialog { width: min(440px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--border);

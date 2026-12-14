@@ -2,6 +2,8 @@ import { parseColor } from '../shared/sidebar-colors/palette.ts';
 import type { Color, ColorMap } from '../shared/sidebar-colors/palette.ts';
 import { COLOR_ITEM_DETAILS_PREFIX, parseColorItemDetails } from './color-item-details.ts';
 import type { ColorItemDetails } from './color-item-details.ts';
+import { watchColorUndo } from './color-undo.ts';
+import type { PreviousColor } from './color-undo.ts';
 
 export function createColorStore(prefix: string, isId: (id: string) => boolean) {
   function parse(values: Record<string, unknown>): ColorMap {
@@ -108,24 +110,35 @@ interface ExistingColorTarget {
   savedColor: Color;
 }
 
-export async function changeExistingColors(items: readonly ExistingColorTarget[], color: Color | null) {
+export async function changeExistingColors(items: readonly ExistingColorTarget[], color: Color | null, undoable = false) {
   const normalized = parseColor(color);
   if (color !== null && !normalized) throw new Error('Invalid sidebar color preference');
   const expected = new Map(items.map((item) => [item.store.keyForId(item.id), item.savedColor]));
-  if (!expected.size) return { changed: 0, skipped: 0 };
-  const stored = await chrome.storage.local.get([...expected.keys()]);
-  const changed: string[] = [];
+  if (!expected.size) return { changed: 0, skipped: 0, undo: undefined };
+  const keys = [...expected.keys()];
+  const stored = await chrome.storage.local.get(undoable && normalized === null
+    ? keys.flatMap((key) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]) : keys);
+  const changed: PreviousColor[] = [];
   let skipped = 0;
   for (const [key, previous] of expected) {
     const current = parseColor(stored[key]);
     // Only apply to colors the user saw when they opened the editor.
     if (current !== previous) skipped++;
-    else if (current !== normalized) changed.push(key);
+    else if (current !== normalized) {
+      const details = undoable && normalized === null ? parseColorItemDetails(stored[`${COLOR_ITEM_DETAILS_PREFIX}${key}`]) : undefined;
+      changed.push({ key, color: previous, ...(details && (details.title || details.path) && { details }) });
+    }
   }
-  if (changed.length && normalized === null) {
-    await chrome.storage.local.remove(changed.flatMap((key) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]));
-  } else if (changed.length) {
-    await chrome.storage.local.set(Object.fromEntries(changed.map((key) => [key, normalized])));
+  const undo = undoable && changed.length ? watchColorUndo(changed, normalized) : undefined;
+  try {
+    if (changed.length && normalized === null) {
+      await chrome.storage.local.remove(changed.flatMap(({ key }) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]));
+    } else if (changed.length) {
+      await chrome.storage.local.set(Object.fromEntries(changed.map(({ key }) => [key, normalized])));
+    }
+  } catch (error) {
+    undo?.dispose();
+    throw error;
   }
-  return { changed: changed.length, skipped };
+  return { changed: changed.length, skipped, undo };
 }
