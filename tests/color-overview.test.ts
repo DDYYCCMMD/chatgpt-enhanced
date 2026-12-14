@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { bindColorOverview } from '../src/color-overview/overview.ts';
+import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { chatColorStore } from '../src/storage/chat-colors.ts';
 import { codexCloudColorStore } from '../src/storage/codex-cloud-colors.ts';
 import { COLOR_ITEM_DETAILS_PREFIX } from '../src/storage/color-item-details.ts';
@@ -82,4 +83,63 @@ test('reselecting a legacy color fills in details and resetting removes both rec
   await chatColorStore.save(chat, null);
   assert.deepEqual(storage.values, {});
   assert.equal(storage.state.removals, 1);
+});
+
+test('an open overview picks up titles for old colors from existing and newly rendered sidebar rows', async (t) => {
+  const nestedId = '33333333-3333-3333-3333-333333333333';
+  const nestedPath = `/g/${project}/c/${nestedId}`;
+  const nestedKey = `${chatColorStore.prefix}${nestedId}`;
+  const uncoloredId = '44444444-4444-4444-4444-444444444444';
+  const storage = mockChromeStorage({ [chatKey]: 'red', [nestedKey]: 'blue' });
+  const overview = new JSDOM(html);
+  const page = new JSDOM(`<aside data-sidebar>
+    <div data-sidebar-archive-chatgpt-id="${chat}" aria-label="Visible chat"><a href="/c/${chat}"></a></div>
+    <a href="/c/${uncoloredId}">Uncolored title</a>
+  </aside><main><a href="${nestedPath}">Message content</a></main>`, { url: 'https://chatgpt.com/' });
+  const { document } = overview.window;
+  const close = bindColorOverview(document);
+  let stop = () => {};
+  t.after(() => { stop(); close(); overview.window.close(); page.window.close(); });
+  const result = () => document.getElementById('results')!.textContent!;
+  const note = document.getElementById('title-sync-note')!;
+  await tick();
+  assert.match(result(), /待同步标题/);
+  stop = enableChatColors(page.window.document, page.window as unknown as Window);
+  await tick();
+  assert.match(result(), /Visible chat/);
+  assert.match(result(), /待同步标题/);
+  assert.doesNotMatch(result(), /Message content|Uncolored title/);
+  assert.equal(note.hidden, false);
+
+  const sidebar = page.window.document.querySelector('aside')!;
+  sidebar.insertAdjacentHTML('beforeend', `<a id="new-link" href="${nestedPath}?keep-out"><span data-thread-title> </span></a>`);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const text = page.window.document.querySelector('#new-link span')!.firstChild as Text;
+  text.data = 'Expanded chat';
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.match(result(), /Expanded chat/);
+  assert.doesNotMatch(result(), /待同步标题/);
+  assert.equal(note.hidden, true);
+  assert.deepEqual(storage.values, {
+    [chatKey]: 'red', [nestedKey]: 'blue',
+    [detailsKey(chatKey)]: { title: 'Visible chat', path: `/c/${chat}` },
+    [detailsKey(nestedKey)]: { title: 'Expanded chat', path: nestedPath },
+  });
+  const writes = storage.state.writes;
+  text.data = 'Rerendered elsewhere';
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(storage.state.writes, writes);
+});
+
+test('backfill keeps saved titles and skips missing or inactive color records', async () => {
+  const storage = mockChromeStorage({ [chatKey]: 'red', [detailsKey(chatKey)]: { title: 'Saved title' } });
+  const candidates = new Map([[chat, { title: 'Sidebar title', path: `/c/${chat}` }]]);
+  await chatColorStore.fillMissingDetails(candidates, () => true);
+  assert.deepEqual(storage.values[detailsKey(chatKey)], { title: 'Saved title', path: `/c/${chat}` });
+  await chatColorStore.save(chat, null);
+  await chatColorStore.fillMissingDetails(candidates, () => true);
+  assert.deepEqual(storage.values, {});
+  await chatColorStore.save(chat, 'red');
+  await chatColorStore.fillMissingDetails(candidates, () => false);
+  assert.deepEqual(storage.values, { [chatKey]: 'red' });
 });

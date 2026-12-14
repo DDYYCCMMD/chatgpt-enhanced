@@ -6,8 +6,8 @@ import { JSDOM } from 'jsdom';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { enableCodexCloudColors } from '../src/features/codex-cloud-colors/index.ts';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
-import { CHAT_COLOR_PREFIX } from '../src/storage/chat-colors.ts';
-import { PROJECT_COLOR_PREFIX } from '../src/storage/project-colors.ts';
+import { CHAT_COLOR_PREFIX, parseChatColors } from '../src/storage/chat-colors.ts';
+import { PROJECT_COLOR_PREFIX, parseProjectColors } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
 
 const fixture = readFileSync(new URL('./fixtures/sidebar-user-capture.html', import.meta.url), 'utf8');
@@ -67,6 +67,7 @@ test('filters presets and custom HEX colors across row kinds, keeps project cont
   const s = setup(t, { [projectKey]: 'red', [nestedKey]: 'blue', [chatKey]: '#2563EB', [codexKey]: '#8751bb' });
   const nativeNodes = [...s.root.children];
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   assert.deepEqual(s.buttons().map((item) => item.getAttribute('aria-label') ?? item.textContent), ['全部', 'Red', 'Blue', '#8751BB']);
   const header = s.node('captured-project');
   const nested = s.node('captured-chat');
@@ -92,7 +93,7 @@ test('filters presets and custom HEX colors across row kinds, keeps project cont
   assert.deepEqual([...s.root.children].filter((item) => item !== s.panel()), nativeNodes);
   assert.equal(header.getAttribute('aria-expanded'), expanded);
   assert.equal(nested.getAttribute('aria-hidden'), 'true');
-  assert.equal(s.storage.state.writes, 0);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites);
 });
 
 test('mounts between native controls and history rows inside the column rather than in the horizontal sidebar shell', async (t) => {
@@ -168,7 +169,8 @@ test('feature cleanup removes filter effects, and metadata-only detection does n
   s.stops[2]();
   assert.equal(s.panel(), null);
   assert.equal(s.document.querySelectorAll(hiddenSelector).length, 0);
-  assert.deepEqual(s.storage.values, { [chatKey]: 'blue', [projectKey]: 'red' });
+  assert.deepEqual(parseChatColors(s.storage.values), { [chatId]: 'blue' });
+  assert.deepEqual(parseProjectColors(s.storage.values), { [projectId]: 'red' });
 
   const fallback = setup(t, { [projectKey]: 'red' }, 'metadata');
   await tick();

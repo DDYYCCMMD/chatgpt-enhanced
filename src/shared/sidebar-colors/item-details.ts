@@ -21,12 +21,13 @@ export function describeColorRow(kind: ColorKind, row: SidebarRow): ColorItemDet
     !candidate.closest(`${NATIVE_OVERLAY_SELECTOR}, ${MESSAGE_SELECTOR}`)
     && idFromUrl[kind](navigationValue(candidate) ?? '') === row.id);
   const header = row.primary ?? row.element;
-  const explicitTitle = header.getAttribute('data-app-action-sidebar-project-label')
-    || header.querySelector('[data-app-action-sidebar-project-label]')?.getAttribute('data-app-action-sidebar-project-label');
-  const title = explicitTitle
-    || link?.querySelector('[data-thread-title], [data-marquee-content]')?.textContent
-    || link?.getAttribute('aria-label') || link?.textContent
-    || (kind === 'project' ? header.querySelector('[data-marquee-content]')?.textContent : null);
+  const projectTitle = kind === 'project' && (header.getAttribute('data-app-action-sidebar-project-label')
+    || header.querySelector('[data-app-action-sidebar-project-label]')?.getAttribute('data-app-action-sidebar-project-label'));
+  const title = [projectTitle, link?.querySelector('[data-thread-title], [data-marquee-content]')?.textContent,
+    link?.getAttribute('aria-label'), link?.textContent,
+    header.matches('[data-sidebar-archive-chatgpt-id]') && header.getAttribute('aria-label'),
+    kind === 'project' && header.querySelector('[data-marquee-content]')?.textContent,
+  ].find((value) => value && value.trim());
   const path = link ? localPath(navigationValue(link) ?? '') : null;
   return parseColorItemDetails({ title, path });
 }

@@ -9,6 +9,7 @@ import { createHighlightRenderer } from './highlights.ts';
 import { describeColorRow } from './item-details.ts';
 import { watchSidebar } from './sidebar.ts';
 import type { LastContext } from '../page-status.ts';
+import { createColorDetailsSync } from './details-sync.ts';
 
 interface Adapter {
   kind: ColorKind;
@@ -22,6 +23,7 @@ interface State {
   ready: boolean;
   active: boolean;
   refs: number;
+  syncDetails: () => void;
   renderer: ReturnType<typeof createHighlightRenderer>;
   dispose: () => void;
 }
@@ -60,6 +62,7 @@ function createHost(document: Document, window: Window) {
     state.renderer.clearHighlights(state.rows.filter((row) => !elements.has(row.element)));
     state.rows = rows;
     state.renderer.renderHighlights(rows, state.colors);
+    state.syncDetails();
   }
   const watcher = watchSidebar(document, window, (roots) => {
     for (const state of states.values()) refresh(state, roots);
@@ -124,13 +127,16 @@ function createHost(document: Document, window: Window) {
     else {
       const renderer = createHighlightRenderer(adapter.kind);
       const removeStyles = renderer.installHighlights(document);
-      state = { adapter, renderer, colors: {}, rows: [], ready: false, active: true, refs: 1, dispose: () => {} };
+      state = { adapter, renderer, colors: {}, rows: [], ready: false, active: true, refs: 1,
+        syncDetails: () => {}, dispose: () => {} };
       const current = state;
+      current.syncDetails = createColorDetailsSync(adapter.kind, adapter.store, current);
       const unsubscribe = adapter.store.observe((colors) => {
         current.colors = colors;
         current.ready = true;
         renderer.renderHighlights(current.rows, colors);
         renderFilter(watcher.roots());
+        current.syncDetails();
       }, () => console.warn(`[ChatGPT Enhanced] ${adapter.kind} colors could not be loaded. Toggle the feature to retry.`));
       current.dispose = () => {
         current.active = false;

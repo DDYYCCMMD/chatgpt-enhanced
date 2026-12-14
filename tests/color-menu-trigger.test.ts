@@ -15,6 +15,7 @@ test('plain right-click opens colors on identified rows, while native controls a
   const stopChat = enableChatColors(doc, dom.window as unknown as Window);
   t.after(() => { stopProject(); stopChat(); dom.window.close(); });
   await new Promise<void>((resolve) => setImmediate(resolve));
+  const sidebarSyncWrites = storage.state.writes;
   let nativeEvents = 0;
   doc.addEventListener('contextmenu', () => { nativeEvents++; });
   const context = (id: string) => {
@@ -45,5 +46,5 @@ test('plain right-click opens colors on identified rows, while native controls a
   assert.equal(click.defaultPrevented, false);
   assert.equal(doc.querySelector('[data-cge-color-menu]'), null);
   assert.equal(doc.getElementById('captured-project')!.getAttribute('data-cge-project-color'), 'red');
-  assert.equal(storage.state.writes, 0);
+  assert.equal(storage.state.writes, sidebarSyncWrites);
 });

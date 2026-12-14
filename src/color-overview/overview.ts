@@ -19,7 +19,7 @@ function readGroups(values: Record<string, unknown>) {
     label,
     items: Object.entries(store.parse(values)).map(([id, color]) => {
       const details = parseColorItemDetails(values[`${COLOR_ITEM_DETAILS_PREFIX}${store.prefix}${id}`]);
-      return { title: details.title ?? `${label} · ${id.slice(-8)}`, color: colorToHex(color),
+      return { title: details.title ?? `待同步标题 · ${id.slice(-8)}`, missingTitle: !details.title, color: colorToHex(color),
         href: new URL(colorItemPath(kind, id, details.path), 'https://chatgpt.com').href };
     }).sort((a, b) => a.title.localeCompare(b.title, 'zh-CN') || a.href.localeCompare(b.href)),
   }));
@@ -29,6 +29,7 @@ export function bindColorOverview(document: Document): () => void {
   const colors = document.querySelector<HTMLElement>('#colors')!;
   const results = document.querySelector<HTMLElement>('#results')!;
   const status = document.querySelector<HTMLElement>('#status')!;
+  const titleSyncNote = document.querySelector<HTMLElement>('#title-sync-note')!;
   const buttons = new Map<HexColor | null, HTMLButtonElement>();
   let currentGroups: ReturnType<typeof readGroups> = [];
   let selected: HexColor | null = null;
@@ -45,6 +46,7 @@ export function bindColorOverview(document: Document): () => void {
   function renderResults(): void {
     results.replaceChildren();
     let count = 0;
+    let missingTitle = false;
     for (const { label, items } of currentGroups) {
       const matching = items.filter(({ color }) => !selected || color === selected);
       if (!matching.length) continue;
@@ -53,7 +55,9 @@ export function bindColorOverview(document: Document): () => void {
       const heading = document.createElement('h2');
       heading.textContent = label;
       const list = document.createElement('ul');
-      for (const { color, href, title } of matching) {
+      for (const item of matching) {
+        const { color, href, title } = item;
+        missingTitle ||= item.missingTitle;
         const row = document.createElement('li');
         const link = document.createElement('a');
         link.href = href;
@@ -73,6 +77,7 @@ export function bindColorOverview(document: Document): () => void {
       section.append(heading, list);
       results.append(section);
     }
+    titleSyncNote.hidden = !missingTitle;
     status.textContent = count ? `${count} 个条目` : '还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。';
   }
 
@@ -114,6 +119,7 @@ export function bindColorOverview(document: Document): () => void {
       if (revision === generation) {
         results.replaceChildren();
         colors.hidden = true;
+        titleSyncNote.hidden = true;
         status.textContent = '读取标色记录失败。请重新打开此页。';
       }
     }

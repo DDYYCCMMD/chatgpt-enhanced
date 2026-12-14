@@ -38,6 +38,23 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     if (Object.keys(writes).length) await chrome.storage.local.set(writes);
   }
 
+  async function fillMissingDetails(
+    candidates: ReadonlyMap<string, ColorItemDetails>,
+    stillColored: (id: string) => boolean,
+  ): Promise<void> {
+    const keys = [...candidates.keys()].filter((id) => isId(id) && id === id.toLowerCase())
+      .map((id) => ({ id, color: `${prefix}${id}`, details: `${COLOR_ITEM_DETAILS_PREFIX}${prefix}${id}` }));
+    const stored = await chrome.storage.local.get(keys.flatMap(({ color, details }) => [color, details]));
+    const writes: Record<string, ColorItemDetails> = {};
+    for (const { id, color, details } of keys) {
+      if (!stillColored(id) || !parseColor(stored[color])) continue;
+      const previous = parseColorItemDetails(stored[details]);
+      const next = { ...parseColorItemDetails(candidates.get(id)), ...previous };
+      if (next.title !== previous.title || next.path !== previous.path) writes[details] = next;
+    }
+    if (Object.keys(writes).length) await chrome.storage.local.set(writes);
+  }
+
   function observe(
     onColors: (colors: ColorMap) => void,
     onError: (error: unknown) => void,
@@ -77,7 +94,7 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     };
   }
 
-  return { prefix, parse, save, observe };
+  return { prefix, parse, save, fillMissingDetails, observe };
 }
 
 export type ColorStore = ReturnType<typeof createColorStore>;

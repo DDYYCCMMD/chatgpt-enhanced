@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { createFeatureController } from '../src/shared/feature.ts';
 import { COLOR_ATTRIBUTE } from '../src/features/project-colors/styles.ts';
-import { PROJECT_COLOR_PREFIX as prefix } from '../src/storage/project-colors.ts';
+import { parseProjectColors, PROJECT_COLOR_PREFIX as prefix } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
 
 const a = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -44,12 +44,13 @@ test('restores highlights by ID without touching conversations, names, or host i
   }
   assert.equal(s.document.querySelector('main')!.innerHTML, main);
   assert.equal(s.node('project-a').hasAttribute('style'), false);
-  assert.equal(s.storage.state.writes, 0);
+  assert.deepEqual(parseProjectColors(s.storage.values), { [a]: 'red', [b]: 'blue' });
 });
 
 test('context menu selects immediately, persists, avoids redundant writes, and resets a single project', async (t) => {
   const s = setup(t, { [`${prefix}${b}`]: 'purple' });
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   assert.equal(s.context(s.node('project-a')).defaultPrevented, true);
   assert.equal(s.host()!.shadowRoot!.querySelectorAll('[role="menuitemradio"]').length, 7);
   s.button('blue').click();
@@ -60,7 +61,7 @@ test('context menu selects immediately, persists, avoids redundant writes, and r
   s.context(s.node('project-a'));
   s.button('blue').click();
   await tick();
-  assert.equal(s.storage.state.writes, 1);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites + 1);
   s.context(s.node('project-a'));
   s.button('default').click();
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
@@ -75,6 +76,7 @@ test('custom editor validates input and persists only applied colors through rem
   const row = s.node('project-a') as HTMLElement;
   row.style.opacity = '0.8';
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   s.context(row);
   s.button('custom').click();
   const shadow = s.host()!.shadowRoot!;
@@ -89,7 +91,7 @@ test('custom editor validates input and persists only applied colors through rem
   hex.value = '#nope';
   apply.click();
   assert.equal(hex.getAttribute('aria-invalid'), 'true');
-  assert.equal(s.storage.state.writes, 0);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites);
   picker.value = '#735ca1';
   picker.dispatchEvent(new s.dom.window.Event('input', { bubbles: true }));
   assert.equal(hex.value, '#735ca1');
@@ -189,6 +191,7 @@ test('menu clamps to viewport and uses the explicit ChatGPT theme', async (t) =>
 test('renaming, recycled links, dynamic project insertion, and whole sidebar replacement retain correct identities', async (t) => {
   const s = setup(t, { [`${prefix}${a}`]: 'red', [`${prefix}${b}`]: 'green' });
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   s.node('project-a').textContent = 'Renamed';
   await settleDom();
   assert.equal(s.node('project-a').getAttribute(COLOR_ATTRIBUTE), 'red');
@@ -209,7 +212,7 @@ test('renaming, recycled links, dynamic project insertion, and whole sidebar rep
   replacement.append(added);
   await settleDom();
   assert.equal(added.getAttribute(COLOR_ATTRIBUTE), 'red');
-  assert.equal(s.storage.state.writes, 0);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites);
 });
 
 test('streamed main-content mutations do not rescan the sidebar or dismiss the menu', async (t) => {
@@ -249,14 +252,14 @@ test('a row recycled while its menu is open cannot save a color for the old proj
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
 });
 
-test('external color changes and removals update rendered rows without additional writes', async (t) => {
+test('external color changes and removals update rows without writing colors back', async (t) => {
   const s = setup(t);
   await tick();
   await s.storage.local.set({ [`${prefix}${a}`]: 'purple' });
   assert.equal(s.node('project-a').getAttribute(COLOR_ATTRIBUTE), 'purple');
   await s.storage.local.remove(`${prefix}${a}`);
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
-  assert.equal(s.storage.state.writes, 1);
+  assert.deepEqual(parseProjectColors(s.storage.values), {});
   assert.equal(s.storage.state.removals, 1);
 });
 
