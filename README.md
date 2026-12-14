@@ -16,7 +16,8 @@
   <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases"><strong>Downloads on GitHub Releases</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#privacy-and-local-data">Privacy</a> ·
+  <a href="PRIVACY.md">Privacy</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#troubleshooting">Help</a>
 </p>
 
@@ -102,7 +103,7 @@ ChatGPT may load only part of a long conversation. Scans can miss older question
 
 ## Privacy and local data
 
-The extension makes no external requests and sends no telemetry. Navigation reads your questions as ChatGPT displays them and excludes assistant replies. It keeps the question list in memory by default.
+The extension has no backend or telemetry. Opening a bookmark or scanning history can cause ChatGPT to load more messages. See [privacy and deletion controls](PRIVACY.md). Navigation reads your questions as ChatGPT displays them and excludes assistant replies. It keeps the question list in memory by default.
 
 - **Chrome profile** — Settings, colors, available titles and paths for colored items, and starred question previews are stored in `chrome.storage.local`. Switching ChatGPT accounts in one profile can expose previously saved titles and bookmarks. Use separate Chrome profiles for isolation.
 - **Optional question list backup** — Save previews, identifiers and position hints for up to eight chats and 300 questions per chat. For longer lists, the backup prioritizes the first and last 150 questions. Turning backup off retains existing records. Use **Turn off and clear all question list backups** to delete them. Bookmarks are separate.
