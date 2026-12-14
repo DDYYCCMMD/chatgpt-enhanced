@@ -9,11 +9,11 @@
 <p align="center">An independent extension for Google Chrome that helps you organize chats and return to earlier questions on ChatGPT.</p>
 
 <p align="center">
-  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · Source version 0.4.0
+  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 release notes</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases"><strong>Downloads on GitHub Releases</strong></a> ·
+  <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/download/v0.4.0/chatgpt-enhanced-v0.4.0.zip"><strong>Download v0.4.0 (ZIP)</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
@@ -37,10 +37,10 @@ Give travel chats a blue highlight and research chats a purple one. Select blue 
 
 ## Install
 
-In [GitHub Releases](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases), look under **Assets** for `chatgpt-enhanced-vX.Y.Z.zip`. Extract it and keep the `dist/` folder in a permanent location. You can skip Node.js with this package.
+[Download chatgpt-enhanced-v0.4.0.zip](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/download/v0.4.0/chatgpt-enhanced-v0.4.0.zip) and extract it. Keep the `dist/` folder in a permanent location. This package requires no Node.js installation.
 
 <details>
-<summary>No packaged release yet, or downloaded “Source code (zip)”? Build from source</summary>
+<summary>Build from source if you downloaded “Source code (zip)”</summary>
 
 Extract the source archive or clone this repository. With Node.js 22.18+ and npm, run these commands in the repository root to create `dist/`.
 
