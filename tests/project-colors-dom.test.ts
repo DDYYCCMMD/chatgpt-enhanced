@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -6,8 +7,10 @@ import { JSDOM } from 'jsdom';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { createFeatureController } from '../src/shared/feature.ts';
 import { COLOR_ATTRIBUTE } from '../src/features/project-colors/styles.ts';
-import { PROJECT_COLOR_PREFIX as prefix } from '../src/storage/project-colors.ts';
+import { parseProjectColors, PROJECT_COLOR_PREFIX as prefix } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const a = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const b = 'g-p-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -44,12 +47,13 @@ test('restores highlights by ID without touching conversations, names, or host i
   }
   assert.equal(s.document.querySelector('main')!.innerHTML, main);
   assert.equal(s.node('project-a').hasAttribute('style'), false);
-  assert.equal(s.storage.state.writes, 0);
+  assert.deepEqual(parseProjectColors(s.storage.values), { [a]: 'red', [b]: 'blue' });
 });
 
 test('context menu selects immediately, persists, avoids redundant writes, and resets a single project', async (t) => {
   const s = setup(t, { [`${prefix}${b}`]: 'purple' });
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   assert.equal(s.context(s.node('project-a')).defaultPrevented, true);
   assert.equal(s.host()!.shadowRoot!.querySelectorAll('[role="menuitemradio"]').length, 7);
   s.button('blue').click();
@@ -60,13 +64,82 @@ test('context menu selects immediately, persists, avoids redundant writes, and r
   s.context(s.node('project-a'));
   s.button('blue').click();
   await tick();
-  assert.equal(s.storage.state.writes, 1);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites + 1);
   s.context(s.node('project-a'));
   s.button('default').click();
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
   await tick();
   assert.equal(Object.hasOwn(s.storage.values, `${prefix}${a}`), false);
   assert.equal(s.storage.values[`${prefix}${b}`], 'purple');
+});
+
+test('custom editor validates input and persists only applied colors through remount, preset selection and reset', async (t) => {
+  const s = setup(t, { [`${prefix}${a}`]: 'orange', [`${prefix}${b}`]: 'green' });
+  const property = '--cge-project-custom-color';
+  const row = s.node('project-a') as HTMLElement;
+  row.style.opacity = '0.8';
+  await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
+  s.context(row);
+  s.button('custom').click();
+  const shadow = s.host()!.shadowRoot!;
+  const picker = shadow.querySelector<HTMLInputElement>('input[type=color]')!;
+  const hex = shadow.querySelector<HTMLInputElement>('input[type=text]')!;
+  const apply = shadow.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  assert.equal(picker.value, '#06b6d4');
+  assert.equal(shadow.activeElement, hex);
+  s.window.dispatchEvent(new s.dom.window.Event('blur'));
+  assert.equal(s.host()?.shadowRoot, shadow);
+
+  hex.value = '#nope';
+  apply.click();
+  assert.equal(hex.getAttribute('aria-invalid'), 'true');
+  assert.equal(s.storage.state.writes, sidebarSyncWrites);
+  picker.value = '#735ca1';
+  picker.dispatchEvent(new s.dom.window.Event('input', { bubbles: true }));
+  assert.equal(hex.value, '#735ca1');
+  const arrow = new s.dom.window.KeyboardEvent('keydown', { key: 'Home', bubbles: true, composed: true, cancelable: true });
+  hex.dispatchEvent(arrow);
+  assert.equal(arrow.defaultPrevented, false);
+  row.querySelector('span')!.textContent = 'Renamed while choosing a color';
+  await settleDom();
+  assert.equal(s.host()?.shadowRoot, shadow);
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), 'orange');
+  s.storage.state.failWrite = true;
+  apply.click();
+  await tick();
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), 'orange');
+  assert.equal(row.style.getPropertyValue(property), '');
+  assert.match(shadow.querySelector('[role=status]')!.textContent!, /Could not save color/);
+  s.storage.state.failWrite = false;
+  apply.click();
+  assert.equal(row.getAttribute(COLOR_ATTRIBUTE), '#735ca1');
+  await tick();
+  assert.equal(s.storage.values[`${prefix}${a}`], '#735ca1');
+  assert.equal(row.style.getPropertyValue(property), '115 92 161');
+
+  const replacement = row.cloneNode(true) as HTMLElement;
+  replacement.removeAttribute('style');
+  replacement.removeAttribute(COLOR_ATTRIBUTE);
+  row.replaceWith(replacement);
+  await settleDom();
+  assert.equal(row.style.getPropertyValue(property), '');
+  assert.equal(row.style.opacity, '0.8');
+  assert.equal(replacement.style.getPropertyValue(property), '115 92 161');
+  s.context(replacement);
+  assert.equal(s.host()!.shadowRoot!.activeElement, s.button('custom'));
+  assert.equal(s.button('custom').getAttribute('aria-current'), 'true');
+  s.button('custom').click();
+  assert.equal(s.host()!.shadowRoot!.querySelector<HTMLInputElement>('input[type=text]')!.value, '#735ca1');
+  s.host()!.shadowRoot!.querySelector<HTMLButtonElement>('.actions button[type=button]')!.click();
+  s.button('blue').click();
+  await tick();
+  assert.equal(replacement.style.getPropertyValue(property), '');
+  s.context(replacement);
+  s.button('default').click();
+  await tick();
+  assert.equal(replacement.hasAttribute(COLOR_ATTRIBUTE), false);
+  assert.equal(s.storage.values[`${prefix}${b}`], 'green');
 });
 
 test('outside click, Escape, Tab, repeated opening, and keyboard navigation work', async (t) => {
@@ -121,6 +194,7 @@ test('menu clamps to viewport and uses the explicit ChatGPT theme', async (t) =>
 test('renaming, recycled links, dynamic project insertion, and whole sidebar replacement retain correct identities', async (t) => {
   const s = setup(t, { [`${prefix}${a}`]: 'red', [`${prefix}${b}`]: 'green' });
   await tick();
+  const sidebarSyncWrites = s.storage.state.writes;
   s.node('project-a').textContent = 'Renamed';
   await settleDom();
   assert.equal(s.node('project-a').getAttribute(COLOR_ATTRIBUTE), 'red');
@@ -141,7 +215,7 @@ test('renaming, recycled links, dynamic project insertion, and whole sidebar rep
   replacement.append(added);
   await settleDom();
   assert.equal(added.getAttribute(COLOR_ATTRIBUTE), 'red');
-  assert.equal(s.storage.state.writes, 0);
+  assert.equal(s.storage.state.writes, sidebarSyncWrites);
 });
 
 test('streamed main-content mutations do not rescan the sidebar or dismiss the menu', async (t) => {
@@ -181,14 +255,14 @@ test('a row recycled while its menu is open cannot save a color for the old proj
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
 });
 
-test('external color changes and removals update rendered rows without additional writes', async (t) => {
+test('external color changes and removals update rows without writing colors back', async (t) => {
   const s = setup(t);
   await tick();
   await s.storage.local.set({ [`${prefix}${a}`]: 'purple' });
   assert.equal(s.node('project-a').getAttribute(COLOR_ATTRIBUTE), 'purple');
   await s.storage.local.remove(`${prefix}${a}`);
   assert.equal(s.node('project-a').hasAttribute(COLOR_ATTRIBUTE), false);
-  assert.equal(s.storage.state.writes, 1);
+  assert.deepEqual(parseProjectColors(s.storage.values), {});
   assert.equal(s.storage.state.removals, 1);
 });
 

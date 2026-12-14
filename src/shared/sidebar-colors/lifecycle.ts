@@ -1,12 +1,16 @@
+import { t } from '../language.ts';
 import type { Feature } from '../feature.ts';
 import type { ColorStore } from '../../storage/color-store.ts';
 import type { ColorMap } from './palette.ts';
 import type { ColorKind, SidebarRow } from './types.ts';
 import { rowAtTarget } from './dom.ts';
 import { createColorMenu } from './menu.ts';
+import { createSidebarColorFilter } from './filter.ts';
 import { createHighlightRenderer } from './highlights.ts';
+import { describeColorRow } from './item-details.ts';
 import { watchSidebar } from './sidebar.ts';
 import type { LastContext } from '../page-status.ts';
+import { createColorDetailsSync } from './details-sync.ts';
 
 interface Adapter {
   kind: ColorKind;
@@ -20,34 +24,50 @@ interface State {
   ready: boolean;
   active: boolean;
   refs: number;
+  syncDetails: () => void;
   renderer: ReturnType<typeof createHighlightRenderer>;
   dispose: () => void;
 }
 
 const MENU_LABEL: Record<ColorKind, string> = {
-  project: 'Project color',
-  chat: 'Chat color',
-  'codex-cloud': 'Codex Cloud color',
+  get project() { return t('项目颜色', 'Project color'); },
+  get chat() { return t('聊天颜色', 'Chat color'); },
+  get 'codex-cloud'() { return t('Codex 云端颜色', 'Codex Cloud color'); },
 };
 
-// One delegation listener, menu, and sidebar watcher per document.
+// One delegation listener, menu, filter, and sidebar watcher per document.
 const hosts = new WeakMap<Document, ReturnType<typeof createHost>>();
 
 function createHost(document: Document, window: Window) {
   const states = new Map<ColorKind, State>();
   const menu = createColorMenu(document, window);
-  let menuOwner: State | undefined;
+  const filter = createSidebarColorFilter(document);
+  let menuTarget: { state: State; row: SidebarRow } | undefined;
   let lastContext: LastContext = 'none';
+
+  function renderFilter(roots: HTMLElement[]): void {
+    filter.render(roots, [...states.values()].filter((state) => state.ready)
+      .flatMap(({ rows, colors }) => rows.map((row) => ({ ...row, color: colors[row.id] }))));
+  }
+
   function refresh(state: State, roots: HTMLElement[]): void {
-    if (menuOwner === state) { menu.close(); menuOwner = undefined; }
     const rows = roots.flatMap(state.adapter.discover);
+    if (menuTarget?.state === state) {
+      const { row } = menuTarget;
+      if (!rows.some((current) => current.element === row.element && current.id === row.id)) {
+        menu.close();
+        menuTarget = undefined;
+      }
+    }
     const elements = new Set(rows.map((row) => row.element));
     state.renderer.clearHighlights(state.rows.filter((row) => !elements.has(row.element)));
     state.rows = rows;
     state.renderer.renderHighlights(rows, state.colors);
+    state.syncDetails();
   }
   const watcher = watchSidebar(document, window, (roots) => {
     for (const state of states.values()) refresh(state, roots);
+    renderFilter(roots);
   });
 
   function onContextMenu(event: MouseEvent): void {
@@ -70,25 +90,29 @@ function createHost(document: Document, window: Window) {
     event.stopPropagation();
     const keyboard = event.clientX === 0 && event.clientY === 0;
     const bounds = row.element.getBoundingClientRect();
-    menuOwner = state;
+    menuTarget = { state, row };
     menu.open({
       anchor: row.element, label: MENU_LABEL[state.adapter.kind],
       x: keyboard ? bounds.left : event.clientX, y: keyboard ? bounds.bottom : event.clientY,
       selected: state.colors[row.id],
       onSelect: async (color) => {
-        const valid = state.active && row.element.isConnected && watcher.roots().some((root) => root.isConnected
-          && state.adapter.discover(root).some((current) => current.element === row.element && current.id === row.id));
-        if (!valid) { menu.close(); throw new Error('Sidebar row identity changed'); }
+        const current = state.active && row.element.isConnected && watcher.roots()
+          .filter((root) => root.isConnected && root.contains(row.element))
+          .flatMap(state.adapter.discover)
+          .find((candidate) => candidate.element === row.element && candidate.id === row.id);
+        if (!current) { menu.close(); throw new Error('Sidebar row identity changed'); }
         const previous = state.colors[row.id];
         if (color) state.colors[row.id] = color;
         else delete state.colors[row.id];
         state.renderer.renderHighlights(state.rows, state.colors);
-        try { await state.adapter.store.save(row.id, color); }
+        renderFilter(watcher.roots());
+        try { await state.adapter.store.save(row.id, color, color ? describeColorRow(state.adapter.kind, current) : undefined); }
         catch (error) {
           if (state.active) {
             if (previous) state.colors[row.id] = previous;
             else delete state.colors[row.id];
             state.renderer.renderHighlights(state.rows, state.colors);
+            renderFilter(watcher.roots());
           }
           throw error;
         }
@@ -104,22 +128,27 @@ function createHost(document: Document, window: Window) {
     else {
       const renderer = createHighlightRenderer(adapter.kind);
       const removeStyles = renderer.installHighlights(document);
-      state = { adapter, renderer, colors: {}, rows: [], ready: false, active: true, refs: 1, dispose: () => {} };
+      state = { adapter, renderer, colors: {}, rows: [], ready: false, active: true, refs: 1,
+        syncDetails: () => {}, dispose: () => {} };
       const current = state;
+      current.syncDetails = createColorDetailsSync(adapter.kind, adapter.store, current);
       const unsubscribe = adapter.store.observe((colors) => {
         current.colors = colors;
         current.ready = true;
         renderer.renderHighlights(current.rows, colors);
+        renderFilter(watcher.roots());
+        current.syncDetails();
       }, () => console.warn(`[ChatGPT Enhanced] ${adapter.kind} colors could not be loaded. Toggle the feature to retry.`));
       current.dispose = () => {
         current.active = false;
         unsubscribe();
         renderer.clearHighlights(current.rows);
         removeStyles();
-        if (menuOwner === current) { menu.close(); menuOwner = undefined; }
+        if (menuTarget?.state === current) { menu.close(); menuTarget = undefined; }
       };
       states.set(adapter.kind, current);
       refresh(current, watcher.roots());
+      renderFilter(watcher.roots());
     }
     const current = state;
     let disposed = false;
@@ -130,10 +159,10 @@ function createHost(document: Document, window: Window) {
       current.dispose();
       states.delete(adapter.kind);
       if (!states.size) {
-        watcher.dispose(); menu.close();
+        watcher.dispose(); menu.close(); filter.dispose();
         window.removeEventListener('contextmenu', onContextMenu, true);
         hosts.delete(document);
-      }
+      } else renderFilter(watcher.roots());
     };
   }
   return { register, status: () => ({

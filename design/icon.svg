@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 64 64">
+  <path fill="#191c21" stroke="#fff" stroke-opacity=".36" stroke-width="1.5"
+    d="M28 2C46 2 56 12 56 29V32Q56 35 53 35C42 34 34 42 35 53Q35 56 32 56H27C22 56 16 61 8 61Q5 61 6.5 58L9 51Q9.7 49 8.5 47.5C4 42 2 36 2 29C2 12 12 2 28 2Z"/>
+  <defs>
+    <path id="loop" d="M-3.2 -5.54H7.5Q10 -5.54 10 -8C10 -15 2 -19.6 -3.6 -14"/>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="46.5" y1="42" x2="55.5" y2="60">
+      <stop offset="0%" stop-color="#ef3340"/>
+      <stop offset="23%" stop-color="#facc15"/>
+      <stop offset="42%" stop-color="#16a34a"/>
+      <stop offset="58%" stop-color="#06b6d4"/>
+      <stop offset="77%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#9333ea"/>
+    </linearGradient>
+  </defs>
+  <!-- For 16 and 24 px exports, use scale(0.8460) to keep the petals legible. -->
+  <g transform="translate(25.5 25.5) scale(0.7896)" stroke="#fff" stroke-width="3.25" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#loop" transform="rotate(30)"/>
+    <use xlink:href="#loop" transform="rotate(90)"/>
+    <use xlink:href="#loop" transform="rotate(150)"/>
+    <use xlink:href="#loop" transform="rotate(210)"/>
+    <use xlink:href="#loop" transform="rotate(270)"/>
+    <use xlink:href="#loop" transform="rotate(330)"/>
+  </g>
+  <path fill="none" stroke="url(#spectrum)" stroke-width="7.5" stroke-linecap="round" d="M51 43v16M43 51h16"/>
+</svg>

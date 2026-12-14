@@ -3,9 +3,10 @@ import { MAIN_SELECTOR, MESSAGE_SELECTOR, PROJECT_METADATA_SELECTOR } from './do
 
 export const SIDEBAR_SELECTOR = '#stage-sidebar, #stage-slideover-sidebar, #sidebar, #history, [data-sidebar], [data-testid="sidebar"], [data-testid="sidebar-navigation"], [data-testid="sidebar-container"], nav[aria-label="Chat history"]';
 const SEMANTIC_ROOTS = 'aside, nav, [role="navigation"]';
+export const SIDEBAR_REGION_SELECTOR = `${SIDEBAR_SELECTOR}, ${SEMANTIC_ROOTS}`;
 
 export function findSidebars(document: Document): HTMLElement[] {
-  const roots = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR_SELECTOR}, ${SEMANTIC_ROOTS}`)]
+  const roots = [...document.querySelectorAll<HTMLElement>(SIDEBAR_REGION_SELECTOR)]
     .filter((root) => !root.closest(MESSAGE_SELECTOR))
     .filter((root) => !root.querySelector(MESSAGE_SELECTOR))
     .filter((root) => root.matches(SIDEBAR_SELECTOR) || (!root.closest(MAIN_SELECTOR) && (root.querySelector(
@@ -44,8 +45,8 @@ export function watchSidebar(document: Document, window: Window, onRowsChanged: 
       roots = next;
       rowsObserver.disconnect();
       for (const root of roots) {
-        rowsObserver.observe(root, { subtree: true, childList: true, attributes: true,
-          attributeFilter: ['href', 'data-project-url', 'data-href', 'role', 'tabindex', 'data-testid', 'data-sidebar-project-container-id', 'data-app-action-sidebar-project-id', 'data-app-action-sidebar-project-row', 'data-sidebar-project-id', 'data-project-id', 'data-sidebar-archive-chatgpt-id', 'data-app-action-sidebar-thread-row'] });
+        rowsObserver.observe(root, { subtree: true, childList: true, characterData: true, attributes: true,
+          attributeFilter: ['href', 'data-project-url', 'data-href', 'role', 'tabindex', 'data-testid', 'data-sidebar-project-container-id', 'data-app-action-sidebar-project-id', 'data-app-action-sidebar-project-row', 'data-sidebar-project-id', 'data-project-id', 'data-sidebar-archive-chatgpt-id', 'data-app-action-sidebar-thread-row', 'data-app-action-sidebar-project-label', 'aria-label'] });
       }
     }
     // The same root can move to a different layout without changing its identity.
@@ -60,7 +61,8 @@ export function watchSidebar(document: Document, window: Window, onRowsChanged: 
     if (changed || notify) onRowsChanged(roots);
   }
   const rediscover = (): void => scan(false);
-  window.addEventListener('resize', rediscover);
+  const relayout = (): void => schedule(true);
+  window.addEventListener('resize', relayout);
   window.addEventListener('focus', rediscover);
   scan();
   return {
@@ -70,7 +72,7 @@ export function watchSidebar(document: Document, window: Window, onRowsChanged: 
       active = false;
       rowsObserver.disconnect(); shellObserver.disconnect();
       window.clearTimeout(timer); window.clearInterval(poll);
-      window.removeEventListener('resize', rediscover);
+      window.removeEventListener('resize', relayout);
       window.removeEventListener('focus', rediscover);
     },
   };

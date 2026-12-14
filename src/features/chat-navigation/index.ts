@@ -1,5 +1,6 @@
+import { t } from '../../shared/language.ts';
 import type { Feature } from '../../shared/feature.ts';
-import type { ConversationScope, Question } from './types.ts';
+import type { ConversationScope, IndexedQuestion, Question } from './types.ts';
 import { conversationId, createQuestionDiscovery, findConversation, isRendered, isUserMessage, isCurrentQuestion, messageStamp, userRelevantMutation } from './discovery.ts';
 import { contentColumn, headerBottom, measureLayout } from './layout.ts';
 import { createQuestionPanel } from './panel.ts';
@@ -10,9 +11,11 @@ import type { NavigationStatus } from '../../shared/navigation-status.ts';
 import { createQuestionIndex } from './question-index.ts';
 import { createHistoryNavigator } from './history.ts';
 import { createNavigationBackup } from '../../storage/navigation-backup.ts';
+import { createNavigationBookmarks } from '../../storage/navigation-bookmarks.ts';
 import type { ColumnSnapshot } from './layout.ts';
-import { sameQuestionSnapshot } from './identity.ts';
+import { matchingBookmark, sameQuestionSnapshot } from './identity.ts';
 import { createQuestionEditTracker } from './edits.ts';
+import { bookmarkKeyFromHash } from '../../shared/bookmark-link.ts';
 
 interface Session {
   scope: ConversationScope;
@@ -31,6 +34,11 @@ export function enableChatNavigation(document: Document, window: Window): () => 
   let discovery = createQuestionDiscovery();
   const index = createQuestionIndex(window);
   const edits = createQuestionEditTracker();
+  let bookmarkEntries: readonly IndexedQuestion[] = [];
+  let bookmarksReady = false;
+  const bookmarkHash = window.location.hash;
+  const bookmarkRoute = conversationId(window.location.pathname);
+  let pendingBookmark = bookmarkRoute ? bookmarkKeyFromHash(bookmarkHash) : undefined;
   let columnSnapshot: ColumnSnapshot | null = null;
   let blocked = new WeakMap<HTMLElement, string>();
   let seen = new WeakMap<HTMLElement, string>();
@@ -51,23 +59,37 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     if (next?.root !== session?.scope.root || next?.main !== session?.scope.main) scheduleRefresh();
     else if (next) watchAncestors(next.root);
   });
-  const panel = createQuestionPanel(document, (key) => {
+  const bookmarkByKey = (key: string) => bookmarkEntries.find((entry) => entry.key === key);
+  const navigationEntry = (key: string) => index.get(key) ?? (index.isRetired(key) ? undefined : bookmarkByKey(key));
+  function clearPendingBookmark(): void {
+    if (!pendingBookmark) return;
+    pendingBookmark = undefined;
+    if (window.location.hash === bookmarkHash && conversationId(window.location.pathname) === bookmarkRoute) {
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, '', pathname + search);
+    }
+  }
+
+  function jumpToQuestion(key: string, fromBookmark = false): void {
     if (syncRoute()) { scheduleRefresh(); return; }
-    const requested = index.get(key);
+    const requested = fromBookmark ? bookmarkByKey(key) : index.get(key);
     const previousQuestion = session?.questions.find((item) => item.key === key);
     reconcile();
+    const current = fromBookmark ? navigationEntry(key) : index.get(key);
     const matches = requested ? session?.questions.filter((item) => sameQuestionSnapshot(item, requested)) ?? [] : [];
-    if (requested?.missingFromScan && !matches.length) {
+    if (requested && current?.missingFromScan && !matches.length) {
       if (session?.history.canSeek) session.history.cancel(false);
-      panel.setHistoryState({ busy: false, text: '最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。' });
+      panel.setHistoryState({ busy: false, text: t('最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。', 'This cached question was missing from the last full scan. Scan again if you switched branches.') });
       return;
     }
-    if (!requested || edits.has(key) || index.get(key)?.tooltip !== requested.tooltip
+    if (!requested || !current || edits.has(key) || !sameQuestionSnapshot(current, requested)
       || matches.length > 1 || (previousQuestion && session && !isCurrentQuestion(previousQuestion, session.scope.root) && matches.length !== 1)) {
-      panel.setHistoryState({ busy: false, text: '该条目已变化，目录已更新，请重新选择。' }); return;
+      if (fromBookmark && session?.history.canSeek) session.history.cancel(false);
+      panel.setHistoryState({ busy: false, text: fromBookmark ? t('书签对应的原问题已变化或不在当前分支。', 'The bookmarked question changed or is on another branch.') : t('该条目已变化，目录已更新，请重新选择。', 'This question changed. Select it again in the updated list.') });
+      return;
     }
     const question = matches[0];
-    if (question && requested.searchText !== requested.tooltip && requested.searchText !== question.searchText) return;
+    if (question && current.searchText !== current.tooltip && current.searchText !== question.searchText) return;
     const currentScope = route ? findConversation(document, route) : null;
     if (!session || (session.history.busy && !session.history.canSeek) || currentScope?.root !== session.scope.root) return;
     if (question && !isCurrentQuestion(question, session.scope.root)) {
@@ -75,15 +97,45 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     }
     // Mounted destinations also need verification after the site's scroll reflow.
     void session.history.seek(key);
+  }
+
+  const panel = createQuestionPanel(document, (key, fromBookmark) => {
+    clearPendingBookmark();
+    jumpToQuestion(key, fromBookmark);
   }, () => { panel.setCollapsed(!panel.isCollapsed()); scheduleLayout(); }, () => {
     if (!session) return;
     if (session.history.busy) session.history.cancel(true);
     else void session.history.scan();
+  }, (key, fromBookmark) => {
+    if (syncRoute()) { scheduleRefresh(); return; }
+    if (!session || (session.history.busy && !session.history.canSeek)) return;
+    if (fromBookmark) {
+      const saved = bookmarkByKey(key);
+      if (saved) void bookmarks.set(saved, false);
+      return;
+    }
+    const selected = index.get(key);
+    reconcile();
+    const current = index.get(key);
+    if (!selected || !current || edits.has(key) || !sameQuestionSnapshot(selected, current)) return;
+    const saved = matchingBookmark(current, bookmarkEntries);
+    if (saved || !current.missingFromScan) void bookmarks.set(saved ?? current, !saved);
+  });
+  const bookmarks = createNavigationBookmarks({
+    update: (entries, ready) => {
+      bookmarkEntries = entries;
+      bookmarksReady = ready;
+      panel.setBookmarks(entries, ready);
+      if (ready && pendingBookmark) scheduleRefresh();
+    },
+    error: () => panel.setHistoryState({
+      busy: session?.history.busy ?? false, canSeek: session?.history.canSeek ?? false, text: t('本地书签读写失败，请重试。', 'Could not access local bookmarks. Try again.'),
+    }),
   });
   const backup = createNavigationBackup(window, {
     entries: () => index.merge([]),
     restore: (entries) => { index.restore(entries); panel.setQuestions(index.merge([]), false, session?.questions.length ?? 0); scheduleRefresh(); },
-    error: () => panel.setHistoryState({ busy: false, text: '本地备份读取或保存失败，页面导航仍可使用。' }),
+    error: () => panel.setHistoryState({ busy: false, text: t('本地备份读取或保存失败，页面导航仍可使用。', 'Could not access local backups. Navigation is still available.') }),
   });
 
   function updateTheme(): void {
@@ -159,9 +211,11 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     edits.clear();
     columnSnapshot = null;
     route = next;
+    if (next !== bookmarkRoute) pendingBookmark = undefined;
     diagnostic.phase = next ? 'waiting-container' : 'waiting-conversation';
     discovery = createQuestionDiscovery();
     backup.activate(route);
+    bookmarks.activate(route);
     return true;
   }
 
@@ -186,7 +240,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
         valid: () => active && route === ownerRoute && conversationId(window.location.pathname) === ownerRoute
           && session?.scope.root === scope.root && findConversation(document, ownerRoute!)?.root === scope.root,
         mounted: () => session?.questions ?? [], refresh: reconcile,
-        entry: (key) => index.get(key), entries: () => index.merge([]).filter((entry) => !entry.missingFromScan),
+        entry: navigationEntry, entries: () => index.merge([]).filter((entry) => !entry.missingFromScan),
         count: () => index.size, full: () => index.full,
         scanned: (keys) => {
           panel.setQuestions(index.confirmScan(keys), false, session?.questions.length ?? 0);
@@ -238,7 +292,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const summaries = index.merge(next);
     const summariesChanged = previousSummaries.length !== summaries.length || summaries.some((question, i) => {
       const previous = previousSummaries[i];
-      return previous?.key !== question.key || previous.preview !== question.preview || previous.tooltip !== question.tooltip
+      return previous?.key !== question.key || previous.placeholder !== question.placeholder || previous.preview !== question.preview || previous.tooltip !== question.tooltip
         || previous.searchText !== question.searchText || previous.missingFromScan !== question.missingFromScan;
     });
     for (const question of next) seen.set(question.message, messageStamp(question.message, scope.root));
@@ -259,6 +313,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     composer = scope.main.querySelector<HTMLElement>('#composer-background, [data-testid="composer"], #prompt-textarea');
     if (composer) resizeObserver?.observe(composer);
     scheduleLayout();
+    if (pendingBookmark && bookmarksReady && next.length && !current.history.busy) {
+      const key = pendingBookmark;
+      const onRequestedPage = route === bookmarkRoute && window.location.hash === bookmarkHash;
+      clearPendingBookmark();
+      if (onRequestedPage) jumpToQuestion(key, true);
+    }
   }
 
   const onLocation = (): void => { if (syncRoute()) scheduleRefresh(); };
@@ -284,7 +344,8 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     window.removeEventListener('focus', onLocation);
     document.removeEventListener('transitionend', onLayoutTransition);
     systemTheme?.removeEventListener('change', updateTheme);
-    themeObserver.disconnect(); backup.dispose(); disposeSession(); index.clear(); edits.clear(); panel.dispose();
+    themeObserver.disconnect(); backup.dispose(); bookmarks.dispose(); disposeSession(); index.clear(); edits.clear(); panel.dispose();
+    bookmarkEntries = [];
     blocked = new WeakMap(); seen = new WeakMap(); discovery = createQuestionDiscovery();
     if (navigationStatuses.get(document) === diagnostic) navigationStatuses.delete(document);
   };

@@ -1,3 +1,18 @@
+import { t } from '../../shared/language.ts';
+import type { QuestionSummary } from './types.ts';
+
+// Keep the original snapshot stable for bookmark and history verification.
+// Only generated placeholders are localized, even if a user types the same words.
+export function displayPreview(entry: Pick<QuestionSummary, 'preview' | 'placeholder'>): string {
+  if (!entry.placeholder) return entry.preview;
+  switch (entry.preview) {
+    case '图片或附件消息': return t(entry.preview, 'Image or attachment');
+    case '正在编辑的消息': return t(entry.preview, 'Message being edited');
+    case '空白消息': return t(entry.preview, 'Empty message');
+    default: return entry.preview;
+  }
+}
+
 const SKIP = 'button, input, textarea, select, script, style, template, [role="button"], [aria-hidden="true"], [hidden], [inert]';
 const BLOCK = new Set(['DIV', 'P', 'PRE', 'LI', 'BR', 'SECTION']);
 export const PREVIEW_LENGTH = 88;
@@ -9,7 +24,7 @@ export function truncate(value: string, length: number): string {
 }
 
 // Read only the supplied user-message subtree. No HTML rendering, logging, or persistence.
-export function questionPreview(message: HTMLElement): { preview: string; tooltip: string; searchText: string } {
+export function questionPreview(message: HTMLElement): Pick<QuestionSummary, 'preview' | 'tooltip' | 'searchText' | 'placeholder'> {
   let text = '';
   function visit(node: Node): void {
     if (text.length >= TEXT_BUDGET) return;
@@ -31,8 +46,8 @@ export function questionPreview(message: HTMLElement): { preview: string; toolti
   }
   visit(message);
   const normalized = text.replace(/\s+/gu, ' ').trim();
+  if (normalized) return { preview: truncate(normalized, PREVIEW_LENGTH), tooltip: truncate(normalized, 360), searchText: normalized };
   const fallback = message.querySelector('img, picture, video, audio, [data-attachment-id], [data-testid*="attachment"]')
     ? '图片或附件消息' : message.querySelector('textarea') ? '正在编辑的消息' : '空白消息';
-  const label = normalized || fallback;
-  return { preview: truncate(label, PREVIEW_LENGTH), tooltip: truncate(label, 360), searchText: label };
+  return { preview: fallback, tooltip: fallback, searchText: fallback, placeholder: true };
 }

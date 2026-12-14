@@ -1,4 +1,4 @@
-# V0.3.1 architecture
+# Extension architecture
 
 ## Existing runtime and settings
 
@@ -6,7 +6,7 @@ The MV3 manifest targets `https://chatgpt.com/*` with a single classic `content.
 
 The existing content entry subscribes to settings and applies them to the feature controller. `pagehide` disposes active features/subscriptions and `pageshow` resumes after back/forward caching. The popup renders the manifest version and uses the existing settings-driven toggle logic. Each feature remains independently enableable through the same synchronous setup/cleanup contract.
 
-Boolean keys are `settings.v1.projectColors`, `settings.v1.chatColors`, and `settings.v1.chatNavigation`. Defaults remain off; old saved settings are unchanged. A missing Chat Colors value defaults to off. Chat Navigation now implements its existing independent feature contract; stored toggle keys and defaults are unchanged.
+The four feature switches use `settings.v1.projectColors`, `settings.v1.chatColors`, `settings.v1.codexCloudColors` and `settings.v1.chatNavigation`. Each defaults to off when its key is absent. Updates preserve existing choices.
 
 ## Diagnosis boundary
 
@@ -56,9 +56,9 @@ A separate shallow child-list observer watches the sidebar ancestor chain for la
 
 `shared/sidebar-colors/palette.ts` defines the validated palette. The former Project Colors palette/menu/style entry points re-export or wrap shared modules to preserve existing regression-test boundaries.
 
-`menu.ts` uses a Shadow DOM host, native buttons with menuitemradio roles, selected-state announcements, arrow/Home/End navigation, browser Enter/Space activation, and viewport-clamped scrolling. It closes on outside click, Escape, Tab, page scrolling, resize, blur, or sidebar reconciliation. Selection/Escape return focus where possible.
+`menu.ts` uses a Shadow DOM host, native radio menu items for presets and reset, and viewport-clamped scrolling. The custom option opens a dialog with a native color picker and synchronized HEX input. Apply saves the draft, and Cancel returns to the preset menu. The preset menu closes on window blur, while the editor remains available when focus moves to Chrome's picker. If the original row disappears or its ID changes, the shared lifecycle dismisses the editor.
 
-`highlights.ts` creates a per-kind renderer: `data-cge-project-color` or `data-cge-chat-color`, with an owned corresponding style node. Layered translucent background images and a direction-aware accent preserve native text color, background color, dimensions, outline, and box shadow. Light/dark markers have a system fallback. Cleanup removes owned attributes/nodes only.
+`highlights.ts` creates a per-kind renderer with an owned color attribute and style node. Custom HEX colors use an extension-owned CSS custom property containing validated RGB channels. Layered translucent background images and a direction-aware accent preserve native text color, background color, dimensions, outline, and box shadow. Light/dark markers have a system fallback. Reset and feature teardown remove the owned highlight properties.
 
 ## Namespaced storage
 
@@ -66,8 +66,9 @@ A separate shallow child-list observer watches the sidebar ancestor chain for la
 
 - `projectColors.v1.<g-p-project-id>` preserves V0.2's existing keys without migration.
 - `chatColors.v1.<conversation-id>` is independent and newly introduced.
+- `codexCloudColors.v1.<stable-id>` tracks recognized Codex sidebar rows.
 
-Only six preset strings are accepted. Reset removes one key; unchanged selections and absent resets do not write. Per-item keys avoid whole-map overwrites when different tabs/items are updated concurrently. Same-item writes have Chrome's last-write behavior. Subscriptions attach before the initial local snapshot and merge intervening updates/removals, then ignore other areas/prefixes. These color stores save no titles, account information or message contents. The separate opt-in navigation preview backup is described below.
+The store accepts six preset IDs and six-digit HEX colors. It normalizes HEX values to lowercase and retains the existing preset IDs. Reset removes one key. Unchanged selections and absent resets leave storage untouched. Per-item keys avoid whole-map overwrites when different tabs/items are updated concurrently. Same-item writes have Chrome's last-write behavior. Subscriptions attach before the initial local snapshot and merge intervening updates/removals, then ignore other areas/prefixes. The separate opt-in navigation preview backup is described below.
 
 ## Build and verification
 
@@ -75,7 +76,7 @@ Vite builds popup HTML/module/CSS first and a single self-contained content IIFE
 
 Node's built-in tests, mock Chrome storage, and jsdom exercise the existing Project regressions plus Chat IDs, duplicate titles, wrapper/header variants, isolation, dynamic replacement, reset, independent toggles, cleanup, and diagnostic redaction. Passing tests demonstrate behavior for modeled inputs, not the actual site.
 
-Live Project/Chat recognition, current native event ordering, sidebar/mobile variants, visual/focus behavior, Chrome loader/CSP, actual browser-restart persistence, and two real tabs remain unverified because browser control timed out. Run the README's manual test in signed-in Chrome and obtain the safe structural report if recognition still fails. No test result should be presented as proof of current ChatGPT DOM compatibility.
+Live Project/Chat recognition, current native event ordering, sidebar/mobile variants, visual/focus behavior, Chrome loader/CSP, actual browser-restart persistence, and two real tabs remain unverified because browser control timed out. Run the [manual color checks](verification.md#manual-chrome-testing) in signed-in Chrome and obtain the safe structural report if recognition still fails. No test result should be presented as proof of current ChatGPT DOM compatibility.
 
 ## Reference review
 
@@ -145,11 +146,11 @@ During seeks, controls remain usable. Requests capture the clicked snapshot, can
 
 At a local native top, a quiet height/key signature does not prove earlier history has loaded. If all mounted known questions come after the requested entry, a seek keeps requesting older history within its overall budget instead of prematurely traversing down. Scans retain their separate top-settling bound. The readiness observer and any pending frame are cleaned on completion and synchronously on disposal.
 
-Question previews remain in page memory by default. An independent, off-by-default local-backup setting permits bounded question previews, identifiers and position hints in chrome.storage.local; the user explicitly opted to add this capability. Assistant bodies, full extracted search text, queries and collapse state are not backed up. No conversation text is emitted in extension messages, logged or sent over a network. Extraction is bounded to 2,048 code units; previews/tooltips are bounded further. Package/lockfile/manifest are aligned at 0.3.1; no dependency or permission is added.
+Question previews remain in page memory by default. An independent, off-by-default local-backup setting permits bounded question previews, identifiers and position hints in chrome.storage.local; the user explicitly opted to add this capability. Assistant bodies, full extracted search text, queries and collapse state are not backed up. No conversation text is emitted in extension messages, logged or sent over a network. Extraction is bounded to 2,048 code units; previews/tooltips are bounded further.
 
 Disabling disconnects content/shell/layout/theme/resize/intersection observers, removes route/resize/focus/theme/transition listeners, clears timers/animation frames and the preview-dismiss timer, empties the panel/search, drops strong question references and resets WeakMaps. Sidebar Colors retains its independent subscriptions and UI. Existing global content pagehide/pageshow handling continues to own feature teardown/resume.
 
-Automated fixtures cover supported DOM shapes, duplicate questions, fallbacks, search, scrolling/offsets, recycled/detached targets, both URL/metadata transition orders, DOM replacement, streaming isolation, active state, safe layout, cleanup and simultaneous real color features. A separate isolated headless Chrome test with a local virtualized renderer discovered all 24 simulated questions while only three were mounted at the restored viewport, retained them, and restored the initial scroll position of 2100px. Local preview inspection also checked the bounded three-line card. Subsequent signed-in Chrome verification covered earliest/middle/latest relocation, backup restoration and reading-anchor recovery after a scan in one 17-question conversation. See [live verification and remaining limits](navigation-live-verification.md); the README checklist still applies to other page variants.
+Automated fixtures cover supported DOM shapes, duplicate questions, fallbacks, search, scrolling/offsets, recycled/detached targets, both URL/metadata transition orders, DOM replacement, streaming isolation, active state, safe layout, cleanup and simultaneous real color features. A separate isolated headless Chrome test with a local virtualized renderer discovered all 24 simulated questions while only three were mounted at the restored viewport, retained them, and restored the initial scroll position of 2100px. Local preview inspection also checked the bounded three-line card. Subsequent signed-in Chrome verification covered earliest/middle/latest relocation, backup restoration and reading-anchor recovery after a scan in one 17-question conversation. See [live verification and remaining limits](navigation-live-verification.md); the [navigation checklist](verification.md#manual-chat-navigation-checklist) still applies to other page variants.
 
 Navigation reads only the active main element's computed font family for typography. Its shadow host applies that family to text and controls; short styled control hints replace native title popups. This style read does not read message bodies or install global CSS.
 

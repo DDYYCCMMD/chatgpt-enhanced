@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -10,7 +11,10 @@ import { chatIdFromUrl, discoverChats } from '../src/features/chat-colors/detect
 import { saveChatColor, parseChatColors, CHAT_COLOR_PREFIX as chatPrefix } from '../src/storage/chat-colors.ts';
 import { saveProjectColor, parseProjectColors, PROJECT_COLOR_PREFIX as projectPrefix } from '../src/storage/project-colors.ts';
 import { findSidebars } from '../src/shared/sidebar-colors/sidebar.ts';
+import { COLOR_ITEM_DETAILS_PREFIX } from '../src/storage/color-item-details.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const projectId = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const chatId = '22222222-2222-2222-2222-222222222222';
@@ -124,6 +128,18 @@ test('independent disable/re-enable preserves colors and leaves the other featur
   assert.equal(s.node('chat-row').hasAttribute('data-cge-chat-color'), false);
   assert.equal(s.context('project-button').defaultPrevented, true);
   assert.equal(s.storage.values[`${chatPrefix}${chatId}`], 'purple');
+});
+
+test('selecting a color stores the sidebar title and route for its verified row', async (t) => {
+  const s = setup(t);
+  s.project(); s.chat(); await tick();
+  s.node('project-button').setAttribute('data-app-action-sidebar-project-label', 'Project name');
+  s.context('project-label'); s.select('green'); await tick();
+  const path = `/g/${projectId}/c/${nestedId}`;
+  s.node('nested-chat').setAttribute('href', `${path}?utm_source=tracking#unused`);
+  s.context('nested-chat'); s.select('blue'); await tick();
+  assert.deepEqual(s.storage.values[`${COLOR_ITEM_DETAILS_PREFIX}${projectPrefix}${projectId}`], { title: 'Project name' });
+  assert.deepEqual(s.storage.values[`${COLOR_ITEM_DETAILS_PREFIX}${chatPrefix}${nestedId}`], { title: 'Repeated title', path });
 });
 
 test('chat renames, dynamic insertion, recycled identity, and whole sidebar replacement restore saved colors', async (t) => {

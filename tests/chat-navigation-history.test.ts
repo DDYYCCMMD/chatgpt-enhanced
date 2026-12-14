@@ -8,6 +8,9 @@ import { createQuestionDiscovery } from '../src/features/chat-navigation/discove
 import type { Question } from '../src/features/chat-navigation/types.ts';
 import { navigationDom } from './helpers/navigation-dom.ts';
 import { createMessageJumper, moveConversation } from '../src/features/chat-navigation/scroll.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number; verifyScan?: boolean } = {}) {
   const s = navigationDom();
@@ -182,6 +185,31 @@ test('a quiet local top showing later known messages waits for older target load
   assert.deepEqual(s.resolved, ['message:turn-key:m0']);
   assert.equal(s.scrollArea.scrollTop, 84);
   assert.match(s.states.at(-1)!.text, /已定位/);
+});
+
+test('an unranked native bookmark waits for the older batch before leaving the local top', async (t) => {
+  const s = setup(t, 2000, 40, { settleMs: 5, boundaryMs: 35, orderGuide: false });
+  await s.history.scan();
+  const entry = s.index.get('message:turn-key:m0')!;
+  entry.position = 2500;
+  const oldest = s.model.shift()!;
+  s.scrollArea.setAttribute('data-app-action-timeline-scroll', '');
+  s.render(); s.refresh();
+  const move = s.scrollArea.scrollTo;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  s.scrollArea.scrollTo = ((options: ScrollToOptions) => {
+    move(options);
+    if (options.top !== 0 || timer) return;
+    timer = setTimeout(() => {
+      if (s.scrollArea.scrollTop !== 0) return;
+      s.model.unshift(oldest);
+      s.render();
+    }, 90);
+  }) as typeof s.scrollArea.scrollTo;
+  t.after(() => clearTimeout(timer));
+  await s.history.seek(entry.key);
+  assert.deepEqual(s.resolved, [entry.key]);
+  assert.equal(s.scrollArea.scrollTop, 84);
 });
 
 test('an incorrect end-distance probe falls back to original coordinates and never selects a neighbour', async (t) => {

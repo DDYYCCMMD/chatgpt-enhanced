@@ -4,6 +4,7 @@ import { codexCloudColors } from '../features/codex-cloud-colors/index.ts';
 import { discoverCodexCloudTasks } from '../features/codex-cloud-colors/detection.ts';
 import { chatNavigation } from '../features/chat-navigation/index.ts';
 import { createFeatureController } from '../shared/feature.ts';
+import { observeLanguage } from '../storage/language.ts';
 import { observeSettings } from '../storage/settings.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import { PAGE_STATUS_PROTOCOL, PAGE_STATUS_REQUEST } from '../shared/page-status.ts';
@@ -15,6 +16,7 @@ import { sidebarColorStatus } from '../shared/sidebar-colors/lifecycle.ts';
 import { chatNavigationStatus } from '../features/chat-navigation/status.ts';
 
 const controller = createFeatureController([projectColors, chatColors, codexCloudColors, chatNavigation]);
+let stopLanguage: (() => void) | undefined;
 let unsubscribe: (() => void) | undefined;
 let settings = { ...DEFAULT_SETTINGS };
 let phase: PageStatus['phase'] = 'loading';
@@ -37,6 +39,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
 });
 
 function start(): void {
+  stopLanguage ??= observeLanguage();
   unsubscribe ??= observeSettings(
     (next) => { settings = next; controller.apply(next); phase = 'ready'; },
     () => { phase = 'error'; console.warn('[ChatGPT Enhanced] Could not load feature settings. Reload the tab to retry.'); },
@@ -44,6 +47,8 @@ function start(): void {
 }
 
 window.addEventListener('pagehide', () => {
+  stopLanguage?.();
+  stopLanguage = undefined;
   unsubscribe?.();
   unsubscribe = undefined;
   controller.dispose();

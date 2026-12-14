@@ -6,6 +6,10 @@ export default defineConfig({
   build: {
     target: 'chrome111',
     outDir: 'dist',
-    rollupOptions: { input: resolve(import.meta.dirname, 'src/popup/index.html') },
+    rollupOptions: { input: {
+      popup: resolve(import.meta.dirname, 'src/popup/index.html'),
+      bookmarks: resolve(import.meta.dirname, 'src/bookmarks/index.html'),
+      colorOverview: resolve(import.meta.dirname, 'src/color-overview/index.html'),
+    } },
   },
 });

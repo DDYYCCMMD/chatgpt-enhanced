@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -8,6 +9,8 @@ import { discoverChats } from '../src/features/chat-colors/detection.ts';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const project = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const chat = '11111111-1111-1111-1111-111111111111';

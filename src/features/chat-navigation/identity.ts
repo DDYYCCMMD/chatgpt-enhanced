@@ -1,5 +1,9 @@
 import type { QuestionSummary } from './types.ts';
 
+export function isStoredMessageKey(key: unknown): key is string {
+  return typeof key === 'string' && /^message:(?:id|turn|turn-key):.{1,220}$/.test(key);
+}
+
 export function sameQuestionIdentity(a: QuestionSummary, b: QuestionSummary): boolean {
   if (a.key === b.key) return true;
   if (a.key.startsWith('message:id:') && b.key.startsWith('message:id:')) return false;
@@ -8,6 +12,13 @@ export function sameQuestionIdentity(a: QuestionSummary, b: QuestionSummary): bo
 }
 export function sameQuestionSnapshot(a: QuestionSummary, b: QuestionSummary): boolean {
   return sameQuestionIdentity(a, b) && a.tooltip === b.tooltip;
+}
+
+export function matchingBookmark<T extends QuestionSummary>(question: QuestionSummary, bookmarks: readonly T[]): T | undefined {
+  const exact = bookmarks.find((entry) => entry.key === question.key && entry.tooltip === question.tooltip);
+  if (exact) return exact;
+  const matches = bookmarks.filter((entry) => sameQuestionSnapshot(entry, question));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function questionTurnKeys(question: QuestionSummary): string[] {

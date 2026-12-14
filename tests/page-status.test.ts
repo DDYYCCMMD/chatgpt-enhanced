@@ -6,6 +6,9 @@ import { checkCurrentPage, describeNavigation, describePageStatus } from '../src
 import { isPageStatus, PAGE_STATUS_PROTOCOL, PAGE_STATUS_REQUEST } from '../src/shared/page-status.ts';
 import type { PageStatus } from '../src/shared/page-status.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 const baseline: PageStatus = {
   protocol: PAGE_STATUS_PROTOCOL, version: '0.2.1', phase: 'ready',
