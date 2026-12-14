@@ -1,3 +1,4 @@
+import { getLanguage, t } from '../shared/language.ts';
 import { colorItemPath } from '../shared/sidebar-colors/item-details.ts';
 import { colorToHex } from '../shared/sidebar-colors/palette.ts';
 import type { Color, HexColor } from '../shared/sidebar-colors/palette.ts';
@@ -8,8 +9,8 @@ import { FAVORITE_COLOR_PREFIX, parseFavoriteColors } from '../storage/favorite-
 import { projectColorStore } from '../storage/project-colors.ts';
 
 const groups = [
-  { kind: 'project', label: '项目', store: projectColorStore },
-  { kind: 'chat', label: '聊天', store: chatColorStore },
+  { kind: 'project', get label() { return t('项目', 'Projects'); }, store: projectColorStore },
+  { kind: 'chat', get label() { return t('聊天', 'Chats'); }, store: chatColorStore },
   { kind: 'codex-cloud', label: 'Codex Cloud', store: codexCloudColorStore },
 ] as const;
 
@@ -31,8 +32,6 @@ export interface ColorOverviewSnapshot {
   favorites: ReturnType<typeof parseFavoriteColors>;
 }
 
-const collator = new Intl.Collator('zh-CN');
-
 export function normalizeTitle(text: string): string {
   return text.normalize('NFKC').toLocaleLowerCase();
 }
@@ -49,6 +48,7 @@ export function observeColorOverview(
   onSnapshot: (state: ColorOverviewSnapshot) => void,
   onError: () => void,
 ): () => void {
+  const collator = new Intl.Collator(getLanguage());
   const values = new Map<string, unknown>();
   const favoriteValues = new Map<string, unknown>();
   const pending = new Map<string, unknown>();
@@ -89,7 +89,7 @@ export function observeColorOverview(
       }
       const { title, path } = parseColorItemDetails(values.get(`${COLOR_ITEM_DETAILS_PREFIX}${key}`));
       const href = new URL(colorItemPath(kind, id, path), 'https://chatgpt.com').href;
-      const label = title ?? `待同步标题 · ${id.slice(-8)}`;
+      const label = title ?? t(`待同步标题 · ${id.slice(-8)}`, `Title pending · ${id.slice(-8)}`);
       const previous = items.get(key);
       if (previous?.savedColor === savedColor && previous.title === label && previous.href === href && previous.missingTitle === !title) continue;
       items.set(key, { key, id, store, savedColor, color: colorToHex(savedColor), href, title: label,

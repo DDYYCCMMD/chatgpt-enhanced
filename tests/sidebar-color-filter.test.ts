@@ -9,6 +9,9 @@ import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { CHAT_COLOR_PREFIX, parseChatColors } from '../src/storage/chat-colors.ts';
 import { PROJECT_COLOR_PREFIX, parseProjectColors } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 const fixture = readFileSync(new URL('./fixtures/sidebar-user-capture.html', import.meta.url), 'utf8');
 const projectId = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -68,13 +71,13 @@ test('filters presets and custom HEX colors across row kinds, keeps project cont
   const nativeNodes = [...s.root.children];
   await tick();
   const sidebarSyncWrites = s.storage.state.writes;
-  assert.deepEqual(s.buttons().map((item) => item.getAttribute('aria-label') ?? item.textContent), ['全部', 'Red', 'Blue', '#8751BB']);
+  assert.deepEqual(s.buttons().map((item) => item.getAttribute('aria-label') ?? item.textContent), ['全部', '红色', '蓝色', '#8751BB']);
   const header = s.node('captured-project');
   const nested = s.node('captured-chat');
   const expanded = header.getAttribute('aria-expanded');
   nested.setAttribute('aria-hidden', 'true'); // Native collapse state belongs to ChatGPT.
 
-  assert.equal(s.choose('Blue').getAttribute('aria-pressed'), 'true');
+  assert.equal(s.choose('蓝色').getAttribute('aria-pressed'), 'true');
   assert.equal(s.filtered('captured-project'), false, 'an alternate-colored header stays visible for the matching nested chat');
   assert.equal(s.filtered('captured-chat'), false);
   assert.equal(s.filtered('captured-normal-chat'), false, 'preset and equivalent custom HEX match the same swatch');
@@ -104,7 +107,7 @@ test('mounts between native controls and history rows inside the column rather t
   assert.deepEqual([...shell.children], [s.root]);
   assert.equal(s.panel()?.parentElement, listColumn);
   assert.equal(s.panel()?.previousElementSibling, s.node('native-search'));
-  s.choose('Blue');
+  s.choose('蓝色');
   assert.equal(s.filtered('captured-normal-chat'), true);
   assert.equal(s.filtered('captured-project'), false);
 
@@ -128,7 +131,7 @@ test('mounts between native controls and history rows inside the column rather t
 test('storage changes and replaced or recycled rows update an active filter without leaving stale markers', async (t) => {
   const s = setup(t, { [chatKey]: 'blue', [nestedKey]: 'green' });
   await tick();
-  s.choose('Blue');
+  s.choose('蓝色');
   assert.equal(s.filtered('captured-chat'), true);
   assert.equal(s.filtered('captured-normal-chat'), false);
 
@@ -136,7 +139,7 @@ test('storage changes and replaced or recycled rows update an active filter with
   assert.equal(s.filtered('captured-normal-chat'), true);
   const empty = () => s.panel()!.shadowRoot!.querySelector<HTMLElement>('[role=status]')!;
   assert.equal(empty().hidden, false);
-  assert.equal(s.buttons().find((item) => item.title === 'Blue')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(s.buttons().find((item) => item.title === '蓝色')?.getAttribute('aria-pressed'), 'true');
 
   const replacement = s.root.cloneNode(true) as HTMLElement;
   replacement.querySelector(filterSelector)!.remove();
@@ -161,7 +164,7 @@ test('storage changes and replaced or recycled rows update an active filter with
 test('feature cleanup removes filter effects, and metadata-only detection does not inject a toolbar into a row', async (t) => {
   const s = setup(t, { [chatKey]: 'blue', [projectKey]: 'red' });
   await tick();
-  s.choose('Blue');
+  s.choose('蓝色');
   assert.equal(s.filtered('captured-project'), true);
   s.stops[0]();
   assert.equal(s.filtered('captured-project'), false);

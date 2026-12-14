@@ -1,4 +1,5 @@
-import { COLORS, COLOR_LABELS, COLOR_RGB, colorToHex, parseHexColor } from './palette.ts';
+import { getLanguage, onLanguageChange, t } from '../language.ts';
+import { COLORS, colorLabel, COLOR_RGB, colorToHex, parseHexColor } from './palette.ts';
 import type { Color } from './palette.ts';
 import { colorSwatch, createFavoriteEditor } from './favorites.ts';
 
@@ -79,6 +80,7 @@ export function createColorMenu(document: Document, window: Window) {
     close();
     anchor = options.anchor;
     host = document.createElement('div');
+    host.lang = getLanguage();
     host.setAttribute('data-cge-color-menu', '');
     // A fixed host escapes native sidebar clipping and establishes a stacking context.
     host.style.cssText = 'position:fixed;inset:0 auto auto 0;z-index:2147483647;';
@@ -93,9 +95,9 @@ export function createColorMenu(document: Document, window: Window) {
     const menu = document.createElement('div');
     menu.className = 'menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', options.label ?? 'Project color');
+    menu.setAttribute('aria-label', options.label ?? t('项目颜色', 'Project color'));
     const title = document.createElement('h2');
-    title.textContent = options.label ?? 'Project color';
+    title.textContent = options.label ?? t('项目颜色', 'Project color');
     menu.append(title);
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
@@ -119,7 +121,7 @@ export function createColorMenu(document: Document, window: Window) {
     hex.autocomplete = 'off';
     hex.spellcheck = false;
     hex.placeholder = '#RRGGBB';
-    for (const [labelText, input] of [['Color', picker], ['Hex color', hex]] as const) {
+    for (const [labelText, input] of [[t('颜色', 'Color'), picker], [t('HEX 色值', 'Hex color'), hex]] as const) {
       const label = document.createElement('label');
       label.append(labelText, input);
       fields.append(label);
@@ -128,15 +130,15 @@ export function createColorMenu(document: Document, window: Window) {
     actions.className = 'actions';
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.textContent = 'Cancel';
+    cancel.textContent = t('取消', 'Cancel');
     const apply = document.createElement('button');
     apply.type = 'submit';
-    apply.textContent = 'Apply';
+    apply.textContent = t('应用', 'Apply');
     actions.append(cancel, apply);
     const saveFavorite = document.createElement('button');
     saveFavorite.type = 'button';
     saveFavorite.className = 'save-favorite';
-    saveFavorite.textContent = 'Save as favorite…';
+    saveFavorite.textContent = t('保存为常用色…', 'Save as favorite…');
     editor.append(fields, actions, saveFavorite);
     const selectedCustom = parseHexColor(options.selected);
     const customButton = document.createElement('button');
@@ -144,7 +146,7 @@ export function createColorMenu(document: Document, window: Window) {
     manageFavorites.type = 'button';
     manageFavorites.setAttribute('role', 'menuitem');
     manageFavorites.setAttribute('aria-haspopup', 'dialog');
-    manageFavorites.textContent = 'Manage favorites…';
+    manageFavorites.textContent = t('管理常用色…', 'Manage favorites…');
     let saving = false;
     const favorites = createFavoriteEditor(document, {
       onChange: (entries) => {
@@ -152,7 +154,7 @@ export function createColorMenu(document: Document, window: Window) {
         favoriteGroup.hidden = entries.length === 0;
         if (!entries.length) return;
         const heading = document.createElement('h2');
-        heading.textContent = 'Favorites';
+        heading.textContent = t('常用色', 'Favorites');
         favoriteGroup.append(heading);
         for (const entry of entries) {
           const button = document.createElement('button');
@@ -198,7 +200,7 @@ export function createColorMenu(document: Document, window: Window) {
         if (host !== openedHost) return;
         saving = false;
         setSelecting(false);
-        report('Could not save color. Please try again.');
+        report(t('保存颜色失败，请重试。', 'Could not save color. Please try again.'));
       });
     }
 
@@ -206,7 +208,7 @@ export function createColorMenu(document: Document, window: Window) {
       choices.hidden = view !== 'menu';
       editor.hidden = view !== 'color';
       favorites.panel.hidden = view !== 'favorites';
-      const label = view === 'color' ? 'Custom color' : view === 'favorites' ? 'Favorite colors' : options.label ?? 'Project color';
+      const label = view === 'color' ? t('自定义颜色', 'Custom color') : view === 'favorites' ? t('常用色', 'Favorite colors') : options.label ?? t('项目颜色', 'Project color');
       menu.setAttribute('role', view === 'menu' ? 'menu' : 'dialog');
       menu.setAttribute('aria-label', label);
       title.textContent = label;
@@ -236,12 +238,12 @@ export function createColorMenu(document: Document, window: Window) {
           swatch.style.background = selectedCustom;
           button.setAttribute('aria-current', 'true');
         }
-        label = selectedCustom ? `Custom color ${selectedCustom.toUpperCase()}` : 'Custom color…';
+        label = selectedCustom ? t(`自定义颜色 ${selectedCustom.toUpperCase()}`, `Custom color ${selectedCustom.toUpperCase()}`) : t('自定义颜色…', 'Custom color…');
         button.addEventListener('click', showColorEditor);
       } else {
         button.setAttribute('role', 'menuitemradio');
         button.setAttribute('aria-checked', String((options.selected ?? null) === color));
-        label = color ? COLOR_LABELS[color] : 'Reset to default';
+        label = color ? colorLabel(color) : t('恢复默认颜色', 'Reset to default');
         button.addEventListener('click', () => save(color));
       }
       button.append(swatch, document.createTextNode(label));
@@ -263,7 +265,7 @@ export function createColorMenu(document: Document, window: Window) {
       const color = parseHexColor(hex.value.trim());
       if (!color) {
         hex.setAttribute('aria-invalid', 'true');
-        report('Enter a six-digit hex color, such as #3366CC.');
+        report(t('请输入六位 HEX 色值，例如 #3366CC。', 'Enter a six-digit hex color, such as #3366CC.'));
         hex.focus();
       }
       return color;
@@ -335,7 +337,9 @@ export function createColorMenu(document: Document, window: Window) {
     window.addEventListener('resize', dismiss);
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('blur', blur);
+    const stopLanguage = onLanguageChange(dismiss);
     removeListeners = () => {
+      stopLanguage();
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('contextmenu', outside, true);
       document.removeEventListener('keydown', keydown, true);

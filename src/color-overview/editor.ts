@@ -1,4 +1,5 @@
-import { COLORS, COLOR_LABELS, colorToHex, parseHexColor } from '../shared/sidebar-colors/palette.ts';
+import { t } from '../shared/language.ts';
+import { COLORS, colorLabel, colorToHex, parseHexColor } from '../shared/sidebar-colors/palette.ts';
 import type { Color, PresetColor } from '../shared/sidebar-colors/palette.ts';
 import type { FavoriteColor } from '../storage/favorite-colors.ts';
 
@@ -46,7 +47,7 @@ export function bindColorEditor(document: Document) {
     dot.className = 'color-swatch';
     dot.style.backgroundColor = colorToHex(preset);
     dot.setAttribute('aria-hidden', 'true');
-    button.append(dot, COLOR_LABELS[preset]);
+    button.append(dot, colorLabel(preset));
     button.addEventListener('click', () => { favorites.value = ''; showColor(preset); }, { signal });
     choices.set(preset, button);
     palette.append(button);
@@ -81,7 +82,7 @@ export function bindColorEditor(document: Document) {
     if (!draft || fields.disabled) return;
     const color = selectedPreset ?? parseHexColor(hex.value.trim());
     if (!color) {
-      error.textContent = '请输入六位 HEX 色值，例如 #3366CC。';
+      error.textContent = t('请输入六位 HEX 色值，例如 #3366CC。', 'Enter a six-digit hex color, such as #3366CC.');
       hex.setAttribute('aria-invalid', 'true');
       hex.focus();
       return;
@@ -92,7 +93,7 @@ export function bindColorEditor(document: Document) {
     void current.apply(color).then(() => {
       if (draft === current && dialog.open) dialog.close();
     }).catch(() => {
-      if (draft === current) error.textContent = '保存颜色失败，请重试。';
+      if (draft === current) error.textContent = t('保存颜色失败，请重试。', 'Could not save the color. Try again.');
     }).finally(() => {
       if (draft === current) fields.disabled = false;
     });
@@ -105,7 +106,7 @@ export function bindColorEditor(document: Document) {
       itemTitle.textContent = title;
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = '选择常用色';
+      placeholder.textContent = t('选择常用色', 'Choose a favorite');
       favorites.replaceChildren(placeholder);
       for (const favorite of savedFavorites) {
         const option = document.createElement('option');

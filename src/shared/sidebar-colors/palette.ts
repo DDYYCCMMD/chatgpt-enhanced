@@ -1,13 +1,21 @@
+import { t } from '../language.ts';
+
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
 export type PresetColor = (typeof COLORS)[number];
 export type HexColor = `#${string}`;
 export type Color = PresetColor | HexColor;
 export type ColorMap = Record<string, Color>;
 // Keep persisted preset IDs stable: the former orange slot now displays cyan.
-export const COLOR_LABELS: Record<PresetColor, string> = {
+const COLOR_LABELS: Record<PresetColor, string> = {
   red: 'Red', orange: 'Cyan', yellow: 'Yellow',
   green: 'Green', blue: 'Blue', purple: 'Purple',
 };
+const CHINESE_NAMES: Record<PresetColor, string> = {
+  red: '红色', orange: '青色', yellow: '黄色', green: '绿色', blue: '蓝色', purple: '紫色',
+};
+export function colorLabel(color: PresetColor): string {
+  return t(CHINESE_NAMES[color], COLOR_LABELS[color]);
+}
 export const COLOR_RGB: Record<PresetColor, string> = {
   red: '239 51 64', orange: '6 182 212', yellow: '250 204 21',
   green: '22 163 74', blue: '37 99 235', purple: '147 51 234',

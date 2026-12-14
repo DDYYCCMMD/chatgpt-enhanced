@@ -1,12 +1,13 @@
+import { getLanguage, onLanguageChange, t } from '../language.ts';
 import { NATIVE_OVERLAY_SELECTOR, PROJECT_METADATA_SELECTOR } from './dom.ts';
-import { COLORS, COLOR_LABELS, colorToHex } from './palette.ts';
+import { COLORS, colorLabel, colorToHex } from './palette.ts';
 import type { Color, HexColor } from './palette.ts';
 import { SIDEBAR_REGION_SELECTOR } from './sidebar.ts';
 import type { SidebarRow } from './types.ts';
 
 const FILTER_HOST = 'data-cge-sidebar-color-filter';
 const FILTER_HIDDEN = 'data-cge-color-filter-hidden';
-const PRESETS = new Map(COLORS.map((color) => [colorToHex(color), COLOR_LABELS[color]]));
+const PRESETS = new Map(COLORS.map((color) => [colorToHex(color), color]));
 const OUTER_SHELL = '#stage-sidebar, #stage-slideover-sidebar';
 const HISTORY_COLUMN = '#history, nav, [role="navigation"], [data-testid="sidebar-navigation"]';
 const UNSAFE_MOUNT = `a, button, summary, ul, ol, [role="button"], [role="link"], [role="list"], [role="listitem"],
@@ -63,27 +64,39 @@ function createPanel(document: Document, select: (color: HexColor | null) => voi
   const bar = document.createElement('div');
   bar.className = 'bar';
   bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', '按颜色筛选侧边栏');
   const label = document.createElement('span');
   label.className = 'label';
-  label.textContent = '颜色筛选';
   label.setAttribute('aria-hidden', 'true');
   const all = document.createElement('button');
   all.type = 'button';
   all.className = 'all';
-  all.textContent = '全部';
-  all.title = '显示全部侧边栏条目';
   all.addEventListener('click', () => select(null));
   const options = document.createElement('div');
   options.className = 'swatches';
   const empty = document.createElement('p');
-  empty.textContent = '当前列表暂无匹配';
   empty.setAttribute('role', 'status');
   empty.hidden = true;
   bar.append(label, all, options);
   shadow.append(style, bar, empty);
   const buttons = new Map<HexColor, HTMLButtonElement>();
   let renderedColors = '';
+
+  function nameButton(button: HTMLButtonElement, hex: HexColor): void {
+    const preset = PRESETS.get(hex);
+    button.title = preset ? colorLabel(preset) : hex.toUpperCase();
+    button.setAttribute('aria-label', button.title);
+  }
+
+  function localize(): void {
+    host.lang = getLanguage();
+    bar.setAttribute('aria-label', t('按颜色筛选侧边栏', 'Filter sidebar by color'));
+    label.textContent = t('颜色筛选', 'Color');
+    all.textContent = t('全部', 'All');
+    all.title = t('显示全部侧边栏条目', 'Show all sidebar items');
+    empty.textContent = t('当前列表暂无匹配', 'No matches in this list');
+    for (const [hex, button] of buttons) nameButton(button, hex);
+  }
+  localize();
 
   function render(colors: HexColor[], selected: HexColor | null, hasMatches: boolean): void {
     const key = colors.join(',');
@@ -101,8 +114,7 @@ function createPanel(document: Document, select: (color: HexColor | null) => voi
         if (!button) {
           button = document.createElement('button');
           button.type = 'button';
-          button.title = PRESETS.get(hex) ?? hex.toUpperCase();
-          button.setAttribute('aria-label', button.title);
+          nameButton(button, hex);
           const swatch = document.createElement('span');
           swatch.className = 'swatch';
           swatch.style.backgroundColor = hex;
@@ -118,7 +130,7 @@ function createPanel(document: Document, select: (color: HexColor | null) => voi
     empty.hidden = selected === null || hasMatches;
   }
 
-  return { host, render };
+  return { host, render, localize };
 }
 
 export function createSidebarColorFilter(document: Document) {
@@ -199,5 +211,8 @@ export function createSidebarColorFilter(document: Document) {
     hidden = nextHidden;
   }
 
-  return { render, dispose: () => { selection = null; render([], []); } };
+  const stopLanguage = onLanguageChange(() => {
+    for (const panel of panels.values()) panel.localize();
+  });
+  return { render, dispose: () => { stopLanguage(); selection = null; render([], []); } };
 }

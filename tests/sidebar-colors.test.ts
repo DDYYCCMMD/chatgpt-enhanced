@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,6 +13,8 @@ import { saveProjectColor, parseProjectColors, PROJECT_COLOR_PREFIX as projectPr
 import { findSidebars } from '../src/shared/sidebar-colors/sidebar.ts';
 import { COLOR_ITEM_DETAILS_PREFIX } from '../src/storage/color-item-details.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const projectId = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const chatId = '22222222-2222-2222-2222-222222222222';

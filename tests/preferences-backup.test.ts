@@ -7,6 +7,9 @@ import { COLOR_ITEM_DETAILS_PREFIX } from '../src/storage/color-item-details.ts'
 import { FAVORITE_COLOR_PREFIX } from '../src/storage/favorite-colors.ts';
 import { exportPreferences, importPreferences, parsePreferencesBackup, PreferenceImportChangedError, previewPreferenceImport } from '../src/storage/preferences-backup.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 const toggle = 'settings.v1.chatColors';
 const project = 'projectColors.v1.g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -168,6 +171,8 @@ test('popup previews without writing, supports cancel, and can retry a failed im
   const file = document.querySelector<HTMLInputElement>('#preferences-file')!;
   const confirm = document.querySelector<HTMLButtonElement>('#confirm-preferences')!;
   const preview = document.getElementById('preferences-preview')!;
+  const language = document.querySelector<HTMLSelectElement>('#language')!;
+  language.disabled = false;
   const restore = document.querySelector<HTMLInputElement>('#restore-bookmarks')!;
   const status = document.getElementById('preferences-status')!;
   const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -179,10 +184,11 @@ test('popup previews without writing, supports cancel, and can retry a failed im
 
   await select(text);
   assert.match(preview.textContent!, /已应用颜色 1 项/);
-  assert.match(document.getElementById('preferences-addition-list')!.textContent!, /聊天.*11111111.*Red/);
+  assert.match(document.getElementById('preferences-addition-list')!.textContent!, /聊天.*11111111.*红色/);
   assert.equal(storage.state.writes, 0);
   document.querySelector<HTMLButtonElement>('#cancel-preferences')!.click();
   assert.equal(preview.hidden, true);
+  assert.equal(language.disabled, false);
   assert.equal(confirm.disabled, true);
   await select(text);
   storage.state.failWrite = true;
@@ -237,7 +243,7 @@ test('popup shows both values, defaults to keeping local choices and re-prompts 
   await tick();
   assert.equal(conflicts.querySelectorAll('li').length, 2);
   assert.match(conflicts.textContent!, /Chat Colors.*本机关闭.*备份开启/);
-  assert.match(conflicts.textContent!, /<b>Sidebar title<\/b>.*本机Blue.*备份Red/);
+  assert.match(conflicts.textContent!, /<b>Sidebar title<\/b>.*本机蓝色.*备份红色/);
   assert.equal(conflicts.querySelector('b'), null);
   assert.equal(conflicts.querySelectorAll('input:checked').length, 0);
   assert.equal(restore.checked, false);
@@ -251,7 +257,7 @@ test('popup shows both values, defaults to keeping local choices and re-prompts 
   confirm.click();
   await tick();
   assert.match(status.textContent!, /本机设置已变化/);
-  assert.match(conflicts.textContent!, /本机Purple.*备份Red/);
+  assert.match(conflicts.textContent!, /本机紫色.*备份红色/);
   assert.equal(choice().checked, false);
   assert.equal(confirm.disabled, true);
   assert.equal(storage.state.writes, 1);

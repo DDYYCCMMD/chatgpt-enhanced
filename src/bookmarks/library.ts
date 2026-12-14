@@ -1,3 +1,5 @@
+import { displayPreview } from '../features/chat-navigation/preview.ts';
+import { t } from '../shared/language.ts';
 import { bookmarkLink } from '../shared/bookmark-link.ts';
 import { collectNavigationBookmarks, NAVIGATION_BOOKMARK_PREFIX } from '../storage/navigation-bookmarks.ts';
 import type { StoredBookmark } from '../storage/navigation-bookmarks.ts';
@@ -21,12 +23,12 @@ export function bindBookmarkLibrary(document: Document): () => void {
   function render(): void {
     if (!ready) return;
     const query = search.value.trim().toLocaleLowerCase();
-    const matches = bookmarks.filter(({ preview, tooltip }) => !query
-      || preview.toLocaleLowerCase().includes(query) || tooltip.toLocaleLowerCase().includes(query));
+    const matches = bookmarks.filter((bookmark) => !query
+      || displayPreview(bookmark).toLocaleLowerCase().includes(query) || bookmark.tooltip.toLocaleLowerCase().includes(query));
     navigationNote.hidden = navigationEnabled || !bookmarks.length;
-    status.textContent = !bookmarks.length ? '还没有问题书签。可在对话的问题导航中收藏。'
-      : !matches.length ? '没有匹配的书签。'
-      : query ? `找到 ${matches.length} 条书签，共 ${bookmarks.length} 条。` : `共 ${bookmarks.length} 条书签。`;
+    status.textContent = !bookmarks.length ? t('还没有问题书签。可在对话的问题导航中收藏。', 'No bookmarks yet. Star a question in Chat Navigation to save it here.')
+      : !matches.length ? t('没有匹配的书签。', 'No matching bookmarks.')
+      : query ? t(`找到 ${matches.length} 条书签，共 ${bookmarks.length} 条。`, `Showing ${matches.length} of ${bookmarks.length} bookmarks`) : t(`共 ${bookmarks.length} 条书签。`, `Bookmarks (${bookmarks.length})`);
 
     const groups = new Map<string, HTMLUListElement>();
     const fragment = document.createDocumentFragment();
@@ -35,7 +37,7 @@ export function bindBookmarkLibrary(document: Document): () => void {
       if (!group) {
         const section = document.createElement('section');
         const heading = document.createElement('h2');
-        heading.textContent = `对话 ${bookmark.conversation.slice(0, 8)}`;
+        heading.textContent = t(`对话 ${bookmark.conversation.slice(0, 8)}`, `Chat ${bookmark.conversation.slice(0, 8)}`);
         heading.title = bookmark.conversation;
         group = document.createElement('ul');
         groups.set(bookmark.conversation, group);
@@ -48,7 +50,7 @@ export function bindBookmarkLibrary(document: Document): () => void {
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       const question = document.createElement('span');
-      question.textContent = bookmark.preview || bookmark.tooltip || '收藏的问题';
+      question.textContent = displayPreview(bookmark) || bookmark.tooltip || t('收藏的问题', 'Bookmarked question');
       const arrow = document.createElement('span');
       arrow.className = 'open';
       arrow.textContent = '↗';
@@ -72,7 +74,7 @@ export function bindBookmarkLibrary(document: Document): () => void {
       ready = true;
       render();
     } catch {
-      if (revision === generation) status.textContent = '无法读取本机书签，请刷新页面重试。';
+      if (revision === generation) status.textContent = t('无法读取本机书签，请刷新页面重试。', 'Could not read local bookmarks. Refresh the page and try again.');
     }
   }
 

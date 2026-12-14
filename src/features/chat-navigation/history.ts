@@ -1,9 +1,10 @@
+import { t } from '../../shared/language.ts';
 import type { IndexedQuestion, Question } from './types.ts';
 import { isManagedScrollGesture, moveConversation, scrollRoot } from './scroll.ts';
 import { findQuestionAnchor, sameQuestionIdentity, sameQuestionSnapshot } from './identity.ts';
 import { USER_MESSAGE_SELECTOR, userRelevantMutation } from './discovery.ts';
 
-export interface HistoryState { busy: boolean; text: string; canSeek?: boolean }
+export interface HistoryState { busy: boolean; text: string; canSeek?: boolean; seekFailed?: boolean }
 interface Options {
   valid(): boolean;
   mounted(): readonly Question[];
@@ -135,7 +136,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       cancel(false);
     };
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(type, interrupted, { capture: true, passive: true });
-    state({ busy: true, text: kind === 'scan' ? '正在扫描历史问题…' : '正在定位历史问题…' });
+    state({ busy: true, text: kind === 'scan' ? t('正在扫描历史问题…', 'Scanning questions…') : t('正在定位历史问题…', 'Finding question…') });
 
     function match(entry: IndexedQuestion): Question | undefined {
       const candidates = options.mounted().filter((question) => sameQuestionIdentity(question, entry));
@@ -150,7 +151,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       const initial = match(entry);
       if (!initial) return false;
       if (!restoring) sightings++;
-      if (!restoring && !options.resolved(initial)) { alignmentFailure = '目标节点校验未通过'; return false; }
+      if (!restoring && !options.resolved(initial)) { alignmentFailure = t('目标节点校验未通过', 'Target verification failed'); return false; }
       let stableSince = Date.now();
       const deadline = Date.now() + stability + Math.max(1200, settle * 40);
       let aligned: { top: number; height: number; width: number } | undefined;
@@ -172,7 +173,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
               continue;
             }
           }
-          if (!restoring) alignmentFailure = '校正期间目标被卸载';
+          if (!restoring) alignmentFailure = t('校正期间目标被卸载', 'Target disappeared during alignment');
           return false;
         }
         const delta = question.message.getBoundingClientRect().top - view.edge() - offset;
@@ -185,7 +186,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
         if (Date.now() - stableSince >= stability) return true;
         if (!await wait(restoring)) return false;
       }
-      if (!restoring && allowed()) alignmentFailure = '目标位置持续变化';
+      if (!restoring && allowed()) alignmentFailure = t('目标位置持续变化', 'Target kept moving');
       return false;
     }
     async function reachStart(restoring = false, budget = Infinity, entry?: IndexedQuestion, offset = 0): Promise<'found' | 'top' | 'failed'> {
@@ -202,7 +203,7 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       const quiet = manualScan ? boundary * 7 : unrankedNativeTarget ? boundary * 5 : boundary;
       let earliestKnown: number | undefined;
       let progressUntil = deadline;
-      if (entry && !restoring) state({ busy: true, text: '正在加载并定位原消息…' });
+      if (entry && !restoring) state({ busy: true, text: t('正在加载并定位原消息…', 'Loading the original question…') });
       while (allowed(restoring) && Date.now() < Math.min(maxDeadline, progressUntil)) {
         view.move(0);
         if (!await wait(restoring)) return 'failed';
@@ -263,7 +264,12 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
           if (continuous && scanned.size) verify?.([...scanned]);
           return !entry;
         }
-        if (!restoring) state({ busy: true, text: entry ? '正在加载并定位原消息…' : `正在扫描 · 已识别 ${options.count()} 条` });
+        if (!restoring) {
+          const count = options.count();
+          state({ busy: true, text: entry
+            ? t('正在加载并定位原消息…', 'Loading the original question…')
+            : t(`正在扫描 · 已识别 ${count} 条`, `Scanning · ${count} found`) });
+        }
         if (!atBoundary || direction < 0) view.move(view.top() + direction * Math.max(120, view.viewport() * .8));
         if (!await waitForRender(current, restoring)) return false;
       }
@@ -341,9 +347,12 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       limited = true;
     } finally {
       const failedIdentityChanged = identityChanged;
-      const seekDiagnostic = `（挂载 ${observed} 条，标识候选 ${identityCandidates} 条，预览匹配 ${snapshotMatches} 条，目标出现 ${sightings} 次${alignmentFailure ? `，${alignmentFailure}` : ''}）`;
+      const seekDiagnostic = t(
+        `（挂载 ${observed} 条，标识候选 ${identityCandidates} 条，预览匹配 ${snapshotMatches} 条，目标出现 ${sightings} 次${alignmentFailure ? `，${alignmentFailure}` : ''}）`,
+        ` (${observed} rendered, ${identityCandidates} candidate IDs, ${snapshotMatches} preview matches, ${sightings} sightings${alignmentFailure ? `, ${alignmentFailure}` : ''})`,
+      );
       if (valid() && job.restore && (kind === 'scan' || !success)) {
-        state({ busy: true, text: '正在恢复阅读位置…' });
+        state({ busy: true, text: t('正在恢复阅读位置…', 'Restoring reading position…') });
         try {
           if (savedAnchor) restoredExactly = await locate(savedAnchor.entry, savedAnchor.offset, true);
           if (!restoredExactly && allowed(true)) { view.move(startTop); await wait(true); }
@@ -355,12 +364,25 @@ export function createHistoryNavigator(window: Window, root: HTMLElement, option
       if (readyFrame !== undefined) window.cancelAnimationFrame(readyFrame);
       if (running === job) running = null;
       if (valid()) {
-        const failure = failedIdentityChanged ? '定位失败：该标识对应的预览已变化' : '定位失败：未找到可验证的原消息';
-        const returned = !job.restore ? '' : restoredExactly ? '，已恢复阅读位置' : '，已返回原位置附近';
-        const ending = job.cancelled ? '已停止' : kind === 'seek' ? success ? '已定位历史问题' : failure + returned : limited ? '已达扫描上限，可稍后继续扫描' : success ? '本轮扫描结束' : '扫描未完成';
-        const restoreText = job.restore && kind === 'scan' ? restoredExactly ? ' · 已恢复阅读位置' : ' · 已返回原位置附近' : '';
-        const diagnostic = kind === 'seek' && !success && !job.cancelled ? seekDiagnostic : '';
-        state({ busy: false, text: `${ending}${diagnostic}${restoreText} · 已识别 ${options.count()} 条` });
+        const seekFailed = kind === 'seek' && !success && !job.cancelled;
+        const restored = restoredExactly
+          ? t('已恢复阅读位置', 'Reading position restored')
+          : t('已返回原位置附近', 'Returned near the original position');
+        let ending: string;
+        if (job.cancelled) ending = t('已停止', 'Stopped');
+        else if (seekFailed) {
+          ending = failedIdentityChanged
+            ? t('定位失败：该标识对应的预览已变化', 'Could not jump. The question preview changed')
+            : t('定位失败：未找到可验证的原消息', 'Could not verify the original question');
+          if (job.restore) ending += t('，', '. ') + restored;
+          ending += seekDiagnostic;
+        } else if (kind === 'seek') ending = t('已定位历史问题', 'Question found');
+        else if (limited) ending = t('已达扫描上限，可稍后继续扫描', 'Scan limit reached. Try again later');
+        else ending = success ? t('本轮扫描结束', 'Scan complete') : t('扫描未完成', 'Scan incomplete');
+        if (job.restore && kind === 'scan') ending += ` · ${restored}`;
+        const count = options.count();
+        const summary = t(`已识别 ${count} 条`, `${count} found`);
+        state({ busy: false, seekFailed, text: `${ending} · ${summary}` });
       }
       complete();
     }

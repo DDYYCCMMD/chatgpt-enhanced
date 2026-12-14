@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -8,6 +9,8 @@ import { findSidebars } from '../src/shared/sidebar-colors/sidebar.ts';
 import { enableProjectColors } from '../src/features/project-colors/index.ts';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const fixture = readFileSync(new URL('./fixtures/sidebar-user-capture.html', import.meta.url), 'utf8');
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));

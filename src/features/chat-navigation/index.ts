@@ -1,3 +1,4 @@
+import { t } from '../../shared/language.ts';
 import type { Feature } from '../../shared/feature.ts';
 import type { ConversationScope, IndexedQuestion, Question } from './types.ts';
 import { conversationId, createQuestionDiscovery, findConversation, isRendered, isUserMessage, isCurrentQuestion, messageStamp, userRelevantMutation } from './discovery.ts';
@@ -78,13 +79,13 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const matches = requested ? session?.questions.filter((item) => sameQuestionSnapshot(item, requested)) ?? [] : [];
     if (requested && current?.missingFromScan && !matches.length) {
       if (session?.history.canSeek) session.history.cancel(false);
-      panel.setHistoryState({ busy: false, text: '最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。' });
+      panel.setHistoryState({ busy: false, text: t('最近一次完整扫描未找到这条缓存记录。若切换过分支，可重新扫描。', 'This cached question was missing from the last full scan. Scan again if you switched branches.') });
       return;
     }
     if (!requested || !current || edits.has(key) || !sameQuestionSnapshot(current, requested)
       || matches.length > 1 || (previousQuestion && session && !isCurrentQuestion(previousQuestion, session.scope.root) && matches.length !== 1)) {
       if (fromBookmark && session?.history.canSeek) session.history.cancel(false);
-      panel.setHistoryState({ busy: false, text: fromBookmark ? '书签对应的原问题已变化或不在当前分支。' : '该条目已变化，目录已更新，请重新选择。' });
+      panel.setHistoryState({ busy: false, text: fromBookmark ? t('书签对应的原问题已变化或不在当前分支。', 'The bookmarked question changed or is on another branch.') : t('该条目已变化，目录已更新，请重新选择。', 'This question changed. Select it again in the updated list.') });
       return;
     }
     const question = matches[0];
@@ -128,13 +129,13 @@ export function enableChatNavigation(document: Document, window: Window): () => 
       if (ready && pendingBookmark) scheduleRefresh();
     },
     error: () => panel.setHistoryState({
-      busy: session?.history.busy ?? false, canSeek: session?.history.canSeek ?? false, text: '本地书签读写失败，请重试。',
+      busy: session?.history.busy ?? false, canSeek: session?.history.canSeek ?? false, text: t('本地书签读写失败，请重试。', 'Could not access local bookmarks. Try again.'),
     }),
   });
   const backup = createNavigationBackup(window, {
     entries: () => index.merge([]),
     restore: (entries) => { index.restore(entries); panel.setQuestions(index.merge([]), false, session?.questions.length ?? 0); scheduleRefresh(); },
-    error: () => panel.setHistoryState({ busy: false, text: '本地备份读取或保存失败，页面导航仍可使用。' }),
+    error: () => panel.setHistoryState({ busy: false, text: t('本地备份读取或保存失败，页面导航仍可使用。', 'Could not access local backups. Navigation is still available.') }),
   });
 
   function updateTheme(): void {
@@ -291,7 +292,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     const summaries = index.merge(next);
     const summariesChanged = previousSummaries.length !== summaries.length || summaries.some((question, i) => {
       const previous = previousSummaries[i];
-      return previous?.key !== question.key || previous.preview !== question.preview || previous.tooltip !== question.tooltip
+      return previous?.key !== question.key || previous.placeholder !== question.placeholder || previous.preview !== question.preview || previous.tooltip !== question.tooltip
         || previous.searchText !== question.searchText || previous.missingFromScan !== question.missingFromScan;
     });
     for (const question of next) seen.set(question.message, messageStamp(question.message, scope.root));

@@ -16,6 +16,7 @@ export function parseStoredQuestion(entry: unknown, order: number): IndexedQuest
     || typeof row.tooltip !== 'string' || row.tooltip.length > 720 || !Number.isFinite(row.position) || row.position! < 0) return;
   const identityKeys = Array.isArray(row.identityKeys) ? row.identityKeys.slice(0, 6).filter(isStoredMessageKey) : [];
   return { key: row.key, identityKeys, preview: row.preview, tooltip: row.tooltip, searchText: row.tooltip, position: row.position!, order,
+    ...(row.placeholder === true && row.preview === row.tooltip ? { placeholder: true as const } : {}),
     ...(row.missingFromScan === true ? { missingFromScan: true as const } : {}) };
 }
 

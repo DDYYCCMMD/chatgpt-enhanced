@@ -1,3 +1,4 @@
+import { t } from '../language.ts';
 import type { Feature } from '../feature.ts';
 import type { ColorStore } from '../../storage/color-store.ts';
 import type { ColorMap } from './palette.ts';
@@ -29,9 +30,9 @@ interface State {
 }
 
 const MENU_LABEL: Record<ColorKind, string> = {
-  project: 'Project color',
-  chat: 'Chat color',
-  'codex-cloud': 'Codex Cloud color',
+  get project() { return t('项目颜色', 'Project color'); },
+  get chat() { return t('聊天颜色', 'Chat color'); },
+  get 'codex-cloud'() { return t('Codex 云端颜色', 'Codex Cloud color'); },
 };
 
 // One delegation listener, menu, filter, and sidebar watcher per document.

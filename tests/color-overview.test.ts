@@ -11,6 +11,9 @@ import { FAVORITE_COLOR_PREFIX } from '../src/storage/favorite-colors.ts';
 import { exportPreferences } from '../src/storage/preferences-backup.ts';
 import { projectColorStore } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 const project = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const chat = '11111111-1111-1111-1111-111111111111';
@@ -56,7 +59,7 @@ test('overview lists saved colors without a sidebar, coalesces colors, and only 
   assert.match(links()[1]!.textContent!, /<b>Nested chat<\/b>/);
   assert.equal(document.querySelector('#results b'), null);
   assert.equal(links().every((a) => a.target === '_blank' && a.rel.includes('noopener')), true);
-  assert.deepEqual(buttons().map((button) => button.textContent), ['全部', 'Red', '#337799']);
+  assert.deepEqual(buttons().map((button) => button.textContent), ['全部', '红色', '#337799']);
 
   const red = buttons()[1]!;
   red.focus();
@@ -277,7 +280,7 @@ test('title search combines with color and type filters while storage changes up
   search.value = '  ai　旅行  ';
   search.dispatchEvent(new overview.window.Event('input'));
   assert.equal(links().length, 2);
-  filter('Red');
+  filter('红色');
   assert.equal(links().length, 1);
   const projectLink = links()[0]!;
   assert.match(projectLink.textContent!, /旅行 ＡＩ 计划/);
@@ -320,7 +323,7 @@ test('pending title status shows a total and warns only when the search scope in
   kind.value = 'chat';
   kind.dispatchEvent(new overview.window.Event('change'));
   assert.match(impact.textContent!, /当前筛选范围内有 1 项/);
-  filter('Red');
+  filter('红色');
   assert.equal(impact.hidden, true);
   assert.match(count.textContent!, /2 项待同步标题/);
 
@@ -348,7 +351,7 @@ test('initial overview snapshot applies changes that arrived during the storage 
   const { document } = overview.window;
   assert.equal(document.querySelectorAll('#results a').length, 1);
   assert.match(document.querySelector('#results a')!.textContent!, /New project title/);
-  assert.deepEqual([...document.querySelectorAll('#colors button')].map((b) => b.textContent), ['全部', 'Blue']);
+  assert.deepEqual([...document.querySelectorAll('#colors button')].map((b) => b.textContent), ['全部', '蓝色']);
 });
 
 test('bulk actions apply only to visible selections, confirm reset, and batch writes across item types', async (t) => {

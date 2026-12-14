@@ -1,3 +1,4 @@
+import { t } from '../shared/language.ts';
 import type { Color } from '../shared/sidebar-colors/palette.ts';
 import { changeExistingColors } from '../storage/color-store.ts';
 import type { ColorHistoryStep } from '../storage/color-undo.ts';
@@ -36,7 +37,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
 
   function updateControls(): void {
     toolbar.hidden = !managing || (!visible.length && !busy);
-    count.textContent = `已选 ${selected.size} 项`;
+    count.textContent = t(`已选 ${selected.size} 项`, `${selected.size} selected`);
     selectAll.checked = visible.length > 0 && selected.size === visible.length;
     selectAll.indeterminate = selected.size > 0 && !selectAll.checked;
     selectAll.disabled = busy || !visible.length;
@@ -63,9 +64,9 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
         history = { step: nextUndo, direction: 'undo' };
       }
       if (batch) selected.clear();
-      const result = color ? `已改色 ${changed} 项。` : `已取消 ${changed} 项标色。`;
-      const skippedNote = skipped ? `${skipped} 项已更新并跳过。` : '';
-      message.textContent = changed ? `${result}${skippedNote}` : skippedNote || '没有需要更新的条目。';
+      const result = color ? t(`已改色 ${changed} 项。`, `Colors changed (${changed}).`) : t(`已取消 ${changed} 项标色。`, `Colors removed (${changed}).`);
+      const skippedNote = skipped ? t(`${skipped} 项已更新并跳过。`, ` Skipped ${skipped} updated elsewhere.`) : '';
+      message.textContent = changed ? `${result}${skippedNote}` : skippedNote || t('没有需要更新的条目。', 'No changes needed.');
     } finally {
       busy = false;
       if (!signal.aborted) updateControls();
@@ -80,10 +81,12 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
       const { changed, skipped, next } = await history.step.reverse();
       if (signal.aborted) { next?.dispose(); return; }
       history = next ? { step: next, direction: direction === 'undo' ? 'redo' : 'undo' } : undefined;
-      const action = direction === 'undo' ? '恢复' : '重做';
-      message.textContent = `已${action} ${changed} 项。${skipped ? ` ${skipped} 项后来已修改，已跳过。` : ''}`;
+      const action = direction === 'undo' ? t('恢复', 'Restored') : t('重做', 'Redone');
+      const note = skipped ? t(` ${skipped} 项后来已修改，已跳过。`, ` Skipped ${skipped} changed since then.`) : '';
+      message.textContent = t(`已${action} ${changed} 项。`, `${action} (${changed}).`) + note;
     } catch {
-      if (!signal.aborted) message.textContent = `${direction === 'undo' ? '撤销' : '重做'}失败，请重试。`;
+      if (!signal.aborted) message.textContent = direction === 'undo'
+        ? t('撤销失败，请重试。', 'Undo failed. Try again.') : t('重做失败，请重试。', 'Redo failed. Try again.');
     } finally {
       busy = false;
       if (!signal.aborted) {
@@ -109,15 +112,15 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'row-select';
-    checkbox.setAttribute('aria-label', `选择 ${item.title}`);
+    checkbox.setAttribute('aria-label', t(`选择 ${item.title}`, `Select ${item.title}`));
     checkbox.checked = selected.has(item.key);
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) selected.add(item.key);
       else selected.delete(item.key);
       updateControls();
     });
-    const edit = action('改色', `修改 ${item.title} 的颜色`);
-    const remove = action('取消标色', `取消 ${item.title} 的标色`);
+    const edit = action(t('改色', 'Edit'), t(`修改 ${item.title} 的颜色`, `Change color for ${item.title}`));
+    const remove = action(t('取消标色', 'Remove color'), t(`取消 ${item.title} 的标色`, `Remove color from ${item.title}`));
     checkbox.disabled = edit.disabled = remove.disabled = busy;
     controls.set(item.key, { checkbox, edit, remove });
     const restoreRowFocus = () => {
@@ -133,7 +136,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     remove.addEventListener('click', () => {
       const restore = restoreRowFocus();
       void apply([item], null, false).catch(() => {
-        if (!signal.aborted) message.textContent = '取消标色失败，请重试。';
+        if (!signal.aborted) message.textContent = t('取消标色失败，请重试。', 'Could not remove the color. Try again.');
       }).finally(() => {
         if (!signal.aborted && (document.activeElement === remove || document.activeElement === document.body)) restore();
       });
@@ -149,7 +152,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     managing = !managing;
     selected.clear();
     manage.setAttribute('aria-pressed', String(managing));
-    manage.textContent = managing ? '完成' : '管理';
+    manage.textContent = managing ? t('完成', 'Done') : t('管理', 'Manage');
     if (!history) message.textContent = '';
     rerender();
   }, { signal });
@@ -169,14 +172,14 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     const first = items[0];
     if (!first) return;
     const color = items.every(({ savedColor }) => savedColor === first.savedColor) ? first.savedColor : null;
-    editor.open(`已选 ${items.length} 项`, color, favorites(), {
+    editor.open(t(`已选 ${items.length} 项`, `${items.length} selected`), color, favorites(), {
       apply: (next) => apply(items, next, true), restoreFocus: () => restoreBatchFocus(batchEdit),
     });
   }, { signal });
   batchRemove.addEventListener('click', () => {
     targets = selectedItems();
     if (!targets.length) return;
-    confirmationSummary.textContent = `恢复 ${targets.length} 项的默认颜色。`;
+    confirmationSummary.textContent = t(`恢复 ${targets.length} 项的默认颜色。`, `Restore default colors for the selection (${targets.length})?`);
     confirmationError.textContent = '';
     confirmation.showModal();
   }, { signal });
@@ -189,7 +192,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     void apply(targets, null, true).then(() => {
       if (confirmation.open) confirmation.close();
     }).catch(() => {
-      if (!signal.aborted) confirmationError.textContent = '取消标色失败，请重试。';
+      if (!signal.aborted) confirmationError.textContent = t('取消标色失败，请重试。', 'Could not remove the color. Try again.');
     });
   }, { signal });
 
@@ -217,7 +220,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
       targets = [];
       editor.dispose();
       if (confirmation.open) confirmation.close();
-      manage.textContent = '管理';
+      manage.textContent = t('管理', 'Manage');
       manage.setAttribute('aria-pressed', 'false');
       manage.disabled = false;
       toolbar.hidden = true;

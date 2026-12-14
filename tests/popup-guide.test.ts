@@ -44,8 +44,8 @@ test('first use explains both actions beside the real switches without writing s
   assert.equal(popup.features.querySelectorAll(':checked').length, 0);
   assert.deepEqual(Array.from(popup.features.querySelectorAll('.essentials input'), el => el.id),
     ['chatColors', 'chatNavigation']);
-  assert.match(popup.chat.labels![0]!.textContent!, /右键.*侧边栏.*聊天/);
-  assert.match(popup.navigation.labels![0]!.textContent!, /左侧刻度.*跳/);
+  assert.match(popup.chat.labels![0]!.textContent!, /Right-click a chat in the sidebar/);
+  assert.match(popup.navigation.labels![0]!.textContent!, /tick.*jump/);
   assert.equal(storage.state.writes, 0);
 });
 
@@ -102,7 +102,7 @@ test('failed saves leave the guide and switches usable for retry', async (t) => 
   popup.checkGuide(true);
   assert.equal(popup.chat.checked, false);
   assert.equal(popup.chat.disabled, false);
-  assert.match(popup.status.textContent!, /保存失败/);
+  assert.match(popup.status.textContent!, /Could not save settings/);
   popup.toggle.click();
   await tick();
   popup.checkGuide(false);

@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -8,6 +9,8 @@ import { createFeatureController } from '../src/shared/feature.ts';
 import { COLOR_ATTRIBUTE } from '../src/features/project-colors/styles.ts';
 import { parseProjectColors, PROJECT_COLOR_PREFIX as prefix } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const a = 'g-p-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const b = 'g-p-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

@@ -1,6 +1,7 @@
 export interface QuestionSummary {
   key: string;
   preview: string;
+  placeholder?: true;
   tooltip: string;
   searchText: string;
   order: number;

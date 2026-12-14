@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,6 +13,8 @@ import {
   deleteFavoriteColor, FAVORITE_COLOR_PREFIX, loadFavoriteColors, renameFavoriteColor, saveFavoriteColor,
 } from '../src/storage/favorite-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const fixture = readFileSync(new URL('./fixtures/sidebar-variants.html', import.meta.url), 'utf8');
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));

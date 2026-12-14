@@ -1,12 +1,12 @@
-import { COLORS, COLOR_LABELS, colorToHex } from '../shared/sidebar-colors/palette.ts';
+import { t } from '../shared/language.ts';
+import { COLORS, colorLabel, colorToHex } from '../shared/sidebar-colors/palette.ts';
 import type { HexColor } from '../shared/sidebar-colors/palette.ts';
 import { normalizeTitle, observeColorOverview } from './items.ts';
 import type { ColoredItem, ColorOverviewSnapshot } from './items.ts';
 import { bindColorManagement } from './management.ts';
 
-const presets = new Map(COLORS.map((preset) => [colorToHex(preset), COLOR_LABELS[preset]]));
-
 export function bindColorOverview(document: Document): () => void {
+  const presets = new Map(COLORS.map((preset) => [colorToHex(preset), colorLabel(preset)]));
   const filters = document.getElementById('item-filters')!;
   const search = document.querySelector<HTMLInputElement>('#item-search')!;
   const kind = document.querySelector<HTMLSelectElement>('#item-kind')!;
@@ -65,12 +65,12 @@ export function bindColorOverview(document: Document): () => void {
     const next = matching.flatMap(({ items }) => items);
     management.updateVisible(next, hasItems);
     titleSyncNote.hidden = pendingTitles === 0;
-    const impact = terms.length && inScope ? (inScope === pendingTitles ? '这些条目暂时无法按标题匹配。'
-      : `当前筛选范围内有 ${inScope} 项暂时无法按标题匹配。`) : '';
+    const impact = terms.length && inScope ? (inScope === pendingTitles ? t('这些条目暂时无法按标题匹配。', 'These titles are not searchable yet.')
+      : t(`当前筛选范围内有 ${inScope} 项暂时无法按标题匹配。`, `Titles not yet searchable in these results: ${inScope}.`)) : '';
     if (titleSyncImpact.textContent !== impact) titleSyncImpact.textContent = impact;
     titleSyncImpact.hidden = !impact;
-    const summary = next.length ? `${next.length} 个条目` : hasItems ? '没有符合当前搜索和筛选条件的条目。'
-      : '还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。';
+    const summary = next.length ? t(`${next.length} 个条目`, `Items (${next.length})`) : hasItems ? t('没有符合当前搜索和筛选条件的条目。', 'No items match this search and filters.')
+      : t('还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。', 'Right-click a chat or project in the ChatGPT sidebar and choose a color to see it here.');
     if (status.textContent !== summary) status.textContent = summary;
     if (!force && next.length === visible.length && next.every((item, index) => item === visible[index])) return;
     visible = next;
@@ -104,7 +104,7 @@ export function bindColorOverview(document: Document): () => void {
         if (item.missingTitle) pendingTitles++;
       }
     }
-    const syncSummary = `还有 ${pendingTitles} 项待同步标题。`;
+    const syncSummary = t(`还有 ${pendingTitles} 项待同步标题。`, `Titles pending (${pendingTitles})`);
     if (titleSyncCount.textContent !== syncSummary) titleSyncCount.textContent = syncSummary;
     hasItems = available.size > 0;
     filters.hidden = colors.hidden = !hasItems;
@@ -119,7 +119,7 @@ export function bindColorOverview(document: Document): () => void {
         const button = document.createElement('button');
         button.type = 'button';
         if (color) button.append(swatch(color));
-        button.append(color ? presets.get(color) ?? color.toUpperCase() : '全部');
+        button.append(color ? presets.get(color) ?? color.toUpperCase() : t('全部', 'All'));
         button.addEventListener('click', () => { selected = color; updateSelection(); });
         buttons.set(color, button);
         colors.append(button);
@@ -132,7 +132,7 @@ export function bindColorOverview(document: Document): () => void {
   kind.addEventListener('change', () => renderResults(), { signal: controller.signal });
   const stop = observeColorOverview(render, () => {
     filters.hidden = colors.hidden = titleSyncNote.hidden = true;
-    status.textContent = '读取标色记录失败。请重新打开此页。';
+    status.textContent = t('读取标色记录失败。请重新打开此页。', 'Could not read saved colors. Reopen this page.');
   });
   return () => {
     controller.abort();

@@ -1,3 +1,4 @@
+import { t } from '../shared/language.ts';
 import { exportPreferences, importPreferences, parsePreferencesBackup, PreferenceImportChangedError, previewPreferenceImport } from '../storage/preferences-backup.ts';
 import { renderPreferenceAdditions, renderPreferenceConflicts } from './preference-conflicts.ts';
 
@@ -5,6 +6,7 @@ type Backup = ReturnType<typeof parsePreferencesBackup>;
 
 export function bindPreferencesBackup(section: HTMLElement): void {
   const document = section.ownerDocument;
+  const language = document.querySelector<HTMLSelectElement>('#language')!;
   const exportButton = section.querySelector<HTMLButtonElement>('#export-preferences')!;
   const choose = section.querySelector<HTMLButtonElement>('#choose-preferences')!;
   const file = section.querySelector<HTMLInputElement>('#preferences-file')!;
@@ -47,15 +49,17 @@ export function bindPreferencesBackup(section: HTMLElement): void {
     const { added, skipped, overwritten } = selectedCounts();
     const availableBookmarks = pending?.counts.bookmarkAdded ?? 0;
     if (!added && !overwritten && !restoreBookmarks.checked && availableBookmarks) {
-      status.textContent = `${note}勾选「恢复问题书签」可新增 ${availableBookmarks} 条书签。`;
+      status.textContent = t(`${note}勾选「恢复问题书签」可新增 ${availableBookmarks} 条书签。`, `${note}Select “Restore question bookmarks” to add ${availableBookmarks}.`);
     } else if (added || overwritten || skipped) {
-      status.textContent = `${note}将新增 ${added} 项、覆盖 ${overwritten} 项、保留 ${skipped} 项本机记录。`;
-    } else status.textContent = `${note}没有需要导入的条目。`;
+      status.textContent = t(`${note}将新增 ${added} 项、覆盖 ${overwritten} 项、保留 ${skipped} 项本机记录。`, `${note}Add ${added} · Replace ${overwritten} · Keep ${skipped} local`);
+    } else status.textContent = t(`${note}没有需要导入的条目。`, `${note}Nothing to import.`);
     confirm.disabled = busy || !(added || overwritten);
   }
 
   function setBusy(value: boolean): void {
     busy = value;
+    // Changing language reloads the popup. Keep an unconfirmed preview intact.
+    language.disabled = busy || !!pending;
     for (const control of [exportButton, exportBookmarks, choose, restoreBookmarks, conflictSection, cancel]) control.disabled = busy;
     const { added, overwritten } = selectedCounts();
     confirm.disabled = busy || !(added || overwritten);
@@ -64,6 +68,7 @@ export function bindPreferencesBackup(section: HTMLElement): void {
   function clearPreview(): void {
     pending = undefined;
     preview.hidden = true;
+    language.disabled = busy;
     counts.textContent = '';
     additions.hidden = true;
     additions.open = false;
@@ -77,14 +82,14 @@ export function bindPreferencesBackup(section: HTMLElement): void {
 
   async function showPreview(backup: Backup, note = ''): Promise<void> {
     const result = await previewPreferenceImport(backup);
-    const totals = [`功能开关 ${result.settings} 项`, `已应用颜色 ${result.colors} 项`, `常用色 ${result.favorites} 项`];
-    if (backup.version === 2) totals.push(`问题书签 ${result.bookmarks} 条`);
+    const totals = [t(`功能开关 ${result.settings} 项`, `Features ${result.settings}`), t(`已应用颜色 ${result.colors} 项`, `Colors ${result.colors}`), t(`常用色 ${result.favorites} 项`, `Favorites ${result.favorites}`)];
+    if (backup.version === 2) totals.push(t(`问题书签 ${result.bookmarks} 条`, `Bookmarks ${result.bookmarks}`));
     counts.textContent = totals.join(' · ');
     const missing = new Set(result.missingKeys);
     renderPreferenceAdditions(additionList, Object.entries(backup.preferences).filter(([key]) => missing.has(key)));
-    additionCount.textContent = `待新增配置 ${result.added} 项`;
+    additionCount.textContent = t(`待新增配置 ${result.added} 项`, `New entries (${result.added})`);
     additions.hidden = result.added === 0;
-    conflictCount.textContent = `冲突 ${result.conflicts.length} 项`;
+    conflictCount.textContent = t(`冲突 ${result.conflicts.length} 项`, `Conflicts (${result.conflicts.length})`);
     conflictSection.hidden = result.conflicts.length === 0;
     const choices = renderPreferenceConflicts(conflictList, result.conflicts);
     restoreOption.hidden = result.bookmarks === 0;
@@ -108,9 +113,9 @@ export function bindPreferencesBackup(section: HTMLElement): void {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       exportBookmarks.checked = false;
-      status.textContent = '已开始下载配置文件。';
+      status.textContent = t('已开始下载配置文件。', 'The settings download has started.');
     } catch {
-      status.textContent = '导出失败，请重试。';
+      status.textContent = t('导出失败，请重试。', 'Export failed. Try again.');
     } finally {
       setBusy(false);
     }
@@ -123,11 +128,11 @@ export function bindPreferencesBackup(section: HTMLElement): void {
     file.value = '';
     clearPreview();
     setBusy(true);
-    status.textContent = '正在读取配置…';
+    status.textContent = t('正在读取配置…', 'Reading settings…');
     try {
       await showPreview(parsePreferencesBackup(await selected.text()));
     } catch (error) {
-      status.textContent = error instanceof SyntaxError ? error.message : '读取配置失败，请重试。';
+      status.textContent = error instanceof SyntaxError ? error.message : t('读取配置失败，请重试。', 'Could not read settings. Try again.');
     } finally {
       setBusy(false);
     }
@@ -147,16 +152,16 @@ export function bindPreferencesBackup(section: HTMLElement): void {
     const { backup, counts: { missingKeys } } = pending;
     const overrides = selectedOverrides();
     setBusy(true);
-    status.textContent = '正在导入配置…';
+    status.textContent = t('正在导入配置…', 'Importing settings…');
     try {
       const { added, overwritten, skipped } = await importPreferences(backup, restoreBookmarks.checked, { missingKeys, overrides });
       clearPreview();
-      status.textContent = `已新增 ${added} 项、覆盖 ${overwritten} 项、保留 ${skipped} 项本机记录。`;
+      status.textContent = t(`已新增 ${added} 项、覆盖 ${overwritten} 项、保留 ${skipped} 项本机记录。`, `Added ${added} · Replaced ${overwritten} · Kept ${skipped} local`);
     } catch (error) {
       if (error instanceof PreferenceImportChangedError) {
-        try { await showPreview(backup, '本机设置已变化，请重新核对。'); }
-        catch { clearPreview(); status.textContent = '刷新预览失败，请重新选择配置文件。'; }
-      } else status.textContent = '导入失败，请重试。';
+        try { await showPreview(backup, t('本机设置已变化，请重新核对。', 'Local settings changed. Review the preview again. ')); }
+        catch { clearPreview(); status.textContent = t('刷新预览失败，请重新选择配置文件。', 'Could not refresh the preview. Choose the file again.'); }
+      } else status.textContent = t('导入失败，请重试。', 'Import failed. Try again.');
     } finally {
       setBusy(false);
     }

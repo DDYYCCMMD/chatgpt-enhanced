@@ -1,3 +1,5 @@
+import { displayPreview } from './preview.ts';
+import { getLanguage, onLanguageChange, t } from '../../shared/language.ts';
 import type { PanelLayout } from './layout.ts';
 import type { QuestionSummary } from './types.ts';
 import type { HistoryState } from './history.ts';
@@ -114,7 +116,6 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
   let hintTrigger: HTMLButtonElement | null = null;
   function hideHint(): void { controlHint.hidden = true; hintTrigger?.removeAttribute('aria-describedby'); hintTrigger = null; }
   function attachHint(button: HTMLButtonElement): void {
-    button.dataset.hint = button.title; button.removeAttribute('title');
     const show = () => {
       hideHint(); if (host.hidden) return;
       const rect = button.getBoundingClientRect(), box = host.getBoundingClientRect();
@@ -128,30 +129,31 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
     button.addEventListener('click', hideHint);
   }
   const style = document.createElement('style'); style.textContent = CSS;
-  const panel = document.createElement('section'); panel.className = 'panel'; panel.setAttribute('role', 'navigation'); panel.setAttribute('aria-label', '会话问题导航');
+  const panel = document.createElement('section'); panel.className = 'panel'; panel.setAttribute('role', 'navigation');
   const header = document.createElement('header');
-  const title = document.createElement('h2'); title.textContent = '本次对话';
+  const title = document.createElement('h2');
   const collapse = document.createElement('button'); collapse.className = 'collapse'; collapse.type = 'button';
-  collapse.append(icon(document, SIDEBAR_ICON)); collapse.title = '收起问题导航'; collapse.setAttribute('aria-label', '收起问题导航');
+  collapse.append(icon(document, SIDEBAR_ICON));
   collapse.setAttribute('aria-expanded', 'true'); collapse.setAttribute('aria-controls', 'question-panel');
   panel.id = 'question-panel';
   collapse.addEventListener('click', onCollapse);
   const search = document.createElement('div'); search.className = 'search';
-  const input = document.createElement('input'); input.type = 'search'; input.placeholder = '搜索问题'; input.setAttribute('aria-label', '搜索当前会话的问题');
+  const input = document.createElement('input'); input.type = 'search';
   const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'clear';
-  clear.append(icon(document, 'm7 7 10 10M17 7 7 17')); clear.title = '清除搜索'; clear.setAttribute('aria-label', '清除搜索');
+  clear.append(icon(document, 'm7 7 10 10M17 7 7 17'));
   const count = document.createElement('span'); count.className = 'count'; count.setAttribute('aria-live', 'polite');
   const bookmarkFilter = document.createElement('button'); bookmarkFilter.type = 'button'; bookmarkFilter.className = 'bookmark-filter';
-  bookmarkFilter.append(icon(document, BOOKMARK_ICON), '只看书签');
+  const bookmarkLabel = document.createTextNode('');
+  bookmarkFilter.append(icon(document, BOOKMARK_ICON), bookmarkLabel);
   bookmarkFilter.setAttribute('aria-pressed', 'false'); bookmarkFilter.hidden = true;
   const bookmarkRail = document.createElement('button'); bookmarkRail.type = 'button'; bookmarkRail.className = 'bookmark-rail';
-  bookmarkRail.append(icon(document, BOOKMARK_ICON)); bookmarkRail.title = '只看书签';
-  bookmarkRail.setAttribute('aria-label', '只看书签'); bookmarkRail.setAttribute('aria-pressed', 'false'); bookmarkRail.hidden = true;
+  bookmarkRail.append(icon(document, BOOKMARK_ICON));
+  bookmarkRail.setAttribute('aria-pressed', 'false'); bookmarkRail.hidden = true;
   header.append(title, count, collapse);
-  const list = document.createElement('ol'); list.setAttribute('aria-label', '当前会话已识别的问题');
-  const rail = document.createElement('nav'); rail.className = 'rail'; rail.setAttribute('aria-label', '问题刻度导航');
-  const ticks = document.createElement('ol'); ticks.className = 'ticks'; ticks.setAttribute('aria-label', '当前会话已识别的问题');
-  const tooltip = document.createElement('div'); tooltip.className = 'tooltip'; tooltip.id = 'question-preview'; tooltip.setAttribute('role', 'group'); tooltip.setAttribute('aria-label', '历史问题预览'); tooltip.hidden = true;
+  const list = document.createElement('ol');
+  const rail = document.createElement('nav'); rail.className = 'rail';
+  const ticks = document.createElement('ol'); ticks.className = 'ticks';
+  const tooltip = document.createElement('div'); tooltip.className = 'tooltip'; tooltip.id = 'question-preview'; tooltip.setAttribute('role', 'group'); tooltip.hidden = true;
   const tooltipNumber = document.createElement('div'); tooltipNumber.className = 'tooltip-number';
   const tooltipText = document.createElement('div'); tooltipText.className = 'tooltip-text';
   const previewJump = document.createElement('button'); previewJump.type = 'button'; previewJump.className = 'preview-jump';
@@ -159,18 +161,17 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
   previewBookmark.append(icon(document, BOOKMARK_ICON)); previewBookmark.hidden = true;
   previewJump.append(tooltipNumber, tooltipText); tooltip.append(previewJump, previewBookmark);
   const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'expand'; expand.append(icon(document, SIDEBAR_ICON));
-  expand.title = '展开问题导航'; expand.setAttribute('aria-label', '展开问题导航');
   expand.setAttribute('aria-expanded', 'false'); expand.setAttribute('aria-controls', 'question-panel');
   expand.addEventListener('click', onCollapse);
   const footer = document.createElement('div'); footer.className = 'footer';
   const scan = document.createElement('button'); scan.type = 'button'; scan.className = 'scan-history';
   scan.append(icon(document, 'M4 8V4m0 0h4M4 4l4 4M5 14a7 7 0 1 0 2-8M12 8v5l3 2'));
-  const scanLabel = document.createElement('span'); scanLabel.textContent = '扫描历史问题'; scan.append(scanLabel);
+  const scanLabel = document.createElement('span'); scan.append(scanLabel);
   scan.addEventListener('click', onScan);
   const scanStatus = document.createElement('div'); scanStatus.className = 'scan-status'; scanStatus.setAttribute('role', 'status'); scanStatus.setAttribute('aria-live', 'polite');
   const scanRail = document.createElement('button'); scanRail.type = 'button'; scanRail.className = 'scan-rail';
   scanRail.append(icon(document, 'M4 8V4m0 0h4M4 4l4 4M5 14a7 7 0 1 0 2-8M12 8v5l3 2'));
-  scanRail.title = '扫描历史问题，结束后返回原阅读位置'; scanRail.setAttribute('aria-label', '扫描历史问题'); scanRail.addEventListener('click', onScan);
+  scanRail.addEventListener('click', onScan);
   let questions: readonly QuestionSummary[] = [];
   let bookmarks: readonly QuestionSummary[] = [];
   let bookmarksReady = false;
@@ -211,6 +212,12 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
   });
   const outside = (event: Event) => { if (!event.composedPath().includes(host)) { hidePreview(); hideHint(); } };
   document.addEventListener('pointerdown', outside);
+  function questionLabel(question: QuestionSummary): string {
+    const missing = question.missingFromScan ? t('（完整扫描未找到）', ' (missing from last full scan)') : '';
+    const preview = displayPreview(question);
+    return t(`问题 ${question.order}：${preview}`, `Question ${question.order}: ${preview}`) + missing;
+  }
+
   function showPreview(button: HTMLButtonElement, question: QuestionSummary, bookmarkKey?: string): void {
     hidePreview();
     if (host.hidden || previewWidth < 120 || (busy && !canSeek)) return;
@@ -218,10 +225,12 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
     const saved = bookmarkKey !== undefined || !!matchingBookmark(question, bookmarks);
     previewBookmark.hidden = !bookmarksReady || !(saved || (isStoredMessageKey(question.key) && !question.missingFromScan));
     previewBookmark.setAttribute('aria-pressed', String(saved));
-    previewBookmark.setAttribute('aria-label', `书签：${question.preview}`);
-    tooltipNumber.textContent = question.preview;
-    tooltipText.textContent = question.missingFromScan ? '最近一次完整扫描未找到这条缓存记录。' : question.tooltip;
-    previewJump.setAttribute('aria-label', `跳转到问题 ${question.order}：${question.preview}`);
+    const preview = displayPreview(question);
+    previewBookmark.setAttribute('aria-label', t(`书签：${preview}`, `Bookmark: ${preview}`));
+    tooltipNumber.textContent = preview;
+    tooltipText.textContent = question.missingFromScan ? t('最近一次完整扫描未找到这条缓存记录。', 'Question missing from the last full scan.')
+      : question.placeholder ? preview : question.tooltip;
+    previewJump.setAttribute('aria-label', t(`跳转到问题 ${question.order}：${preview}`, `Jump to question ${question.order}: ${preview}`));
     tooltip.style.left = collapsed ? '42px' : '0';
     tooltip.style.top = `${Math.max(0, Math.min(layoutHeight - 130, button.getBoundingClientRect().top - host.getBoundingClientRect().top - 12))}px`;
     tooltip.hidden = false; button.setAttribute('aria-describedby', tooltip.id); previewTrigger = button;
@@ -245,7 +254,7 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
       const bookmarkKey = onlyBookmarks ? bookmark?.key : undefined;
       const tick = document.createElement('button'); tick.type = 'button'; tick.className = 'tick';
       tick.dataset.questionKey = question.key; tick.disabled = busy && !canSeek;
-      tick.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
+      tick.setAttribute('aria-label', questionLabel(question));
       tick.setAttribute('aria-current', String(question.key === active));
       tick.addEventListener('pointerenter', () => showPreview(tick, question, bookmarkKey));
       tick.addEventListener('pointerleave', deferHide);
@@ -256,18 +265,18 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
     }
     ticks.replaceChildren(tickFragment);
     const query = input.value.trim().toLocaleLowerCase();
-    const filtered = rows.filter(({ question }) => question.searchText.toLocaleLowerCase().includes(query));
+    const filtered = rows.filter(({ question }) => (question.placeholder ? displayPreview(question) : question.searchText).toLocaleLowerCase().includes(query));
     const fragment = document.createDocumentFragment();
     for (const { question, bookmark } of filtered) {
       const item = document.createElement('li'); item.className = 'question-row';
       const bookmarkKey = onlyBookmarks ? bookmark?.key : undefined;
       const button = document.createElement('button'); button.type = 'button'; button.className = 'question';
       button.dataset.questionKey = question.key; button.disabled = busy && !canSeek;
-      button.setAttribute('aria-label', `问题 ${question.order}：${question.preview}${question.missingFromScan ? '（完整扫描未找到）' : ''}`);
+      button.setAttribute('aria-label', questionLabel(question));
       button.setAttribute('aria-current', String(question.key === active));
       const number = document.createElement('span'); number.className = 'number'; number.textContent = `${question.order}.`;
       number.setAttribute('aria-hidden', 'true');
-      const preview = document.createElement('span'); preview.className = 'preview'; preview.textContent = question.preview;
+      const preview = document.createElement('span'); preview.className = 'preview'; preview.textContent = displayPreview(question);
       button.append(number, preview);
       button.addEventListener('pointerenter', () => showPreview(button, question, bookmarkKey));
       button.addEventListener('pointerleave', deferHide);
@@ -279,7 +288,7 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
         const toggle = document.createElement('button');
         toggle.type = 'button'; toggle.className = 'bookmark-toggle'; toggle.dataset.questionKey = question.key;
         toggle.append(icon(document, BOOKMARK_ICON));
-        toggle.setAttribute('aria-label', `书签：${question.preview}`);
+        toggle.setAttribute('aria-label', t(`书签：${preview.textContent}`, `Bookmark: ${preview.textContent}`));
         toggle.setAttribute('aria-pressed', String(!!bookmark)); toggle.disabled = busy && !canSeek;
         toggle.addEventListener('click', () => onBookmark(bookmarkKey ?? question.key, bookmarkKey !== undefined));
         item.append(toggle); bookmarkButtons.set(question.key, toggle);
@@ -288,15 +297,18 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
     }
     if (!filtered.length) {
       const empty = document.createElement('li'); empty.className = 'empty';
-      empty.textContent = onlyBookmarks ? query ? '没有匹配的书签' : '还没有收藏问题'
-        : query ? '没有匹配的问题' : '当前没有已渲染的用户问题';
+      empty.textContent = onlyBookmarks ? query ? t('没有匹配的书签', 'No matching bookmarks') : t('还没有收藏问题', 'No bookmarks yet')
+        : query ? t('没有匹配的问题', 'No matching questions') : t('当前没有已渲染的用户问题', 'No questions on this page yet');
       fragment.append(empty);
     }
     list.replaceChildren(fragment);
-    const label = onlyBookmarks ? '书签' : '已识别问题';
+    const label = onlyBookmarks ? t('书签', 'Bookmarks') : t('已识别问题', 'Questions');
     count.textContent = query ? `${filtered.length} / ${rows.length}` : String(rows.length);
-    count.setAttribute('aria-label', query ? `匹配 ${filtered.length} 条，共 ${rows.length} 条${label}` : `${rows.length} 条${label}`);
-    count.title = `已识别 ${questions.length} 条，当前挂载 ${mountedCount} 条`;
+    count.setAttribute('aria-label', t(
+      query ? `匹配 ${filtered.length} 条，共 ${rows.length} 条${label}` : `${rows.length} 条${label}`,
+      `${label}: ${count.textContent}`,
+    ));
+    count.title = t(`已识别 ${questions.length} 条，当前挂载 ${mountedCount} 条`, `${questions.length} found, ${mountedCount} on page`);
     clear.disabled = input.value.length === 0;
     if (focused) {
       const restore = bookmarkFocused ? bookmarkButtons.get(focused) ?? bookmarkFilter
@@ -304,6 +316,45 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
       restore?.focus({ preventScroll: true });
     }
   }
+  function updateExpandHint(): void {
+    expand.dataset.hint = expand.disabled
+      ? t('左侧空间不足以展开列表，请收起 ChatGPT 侧边栏或放大窗口', 'Collapse the sidebar or widen the window to show the list')
+      : t('展开问题导航', 'Expand navigation');
+  }
+
+  function updateScanLabel(error = ''): void {
+    const stop = t('停止并返回原位置', 'Stop and return');
+    scanLabel.textContent = busy ? stop : t('扫描历史问题', 'Scan history');
+    scanRail.setAttribute('aria-label', scanLabel.textContent);
+    scanRail.dataset.hint = busy ? stop : error || t('扫描历史问题，结束后返回原阅读位置', 'Scan history and return to this position');
+    scanRail.dataset.error = String(Boolean(error));
+  }
+
+  function localize(): void {
+    hideHint();
+    host.lang = getLanguage();
+    panel.setAttribute('aria-label', t('会话问题导航', 'Chat navigation'));
+    title.textContent = t('本次对话', 'This chat');
+    input.placeholder = t('搜索问题', 'Search questions');
+    input.setAttribute('aria-label', t('搜索当前会话的问题', 'Search questions in this chat'));
+    bookmarkLabel.data = t('只看书签', 'Bookmarks only');
+    for (const [button, label] of [
+      [collapse, t('收起问题导航', 'Collapse navigation')],
+      [clear, t('清除搜索', 'Clear search')],
+      [bookmarkRail, bookmarkLabel.data],
+      [expand, t('展开问题导航', 'Expand navigation')],
+    ] as const) {
+      button.setAttribute('aria-label', label);
+      button.dataset.hint = label;
+    }
+    for (const node of [list, ticks]) node.setAttribute('aria-label', t('当前会话已识别的问题', 'Questions in this chat'));
+    rail.setAttribute('aria-label', t('问题刻度导航', 'Question ticks'));
+    tooltip.setAttribute('aria-label', t('历史问题预览', 'Question preview'));
+    updateExpandHint();
+    updateScanLabel();
+    scanStatus.textContent = '';
+  }
+
   function toggleBookmarkFilter(): void {
     onlyBookmarks = !onlyBookmarks;
     for (const button of [bookmarkFilter, bookmarkRail]) button.setAttribute('aria-pressed', String(onlyBookmarks));
@@ -322,6 +373,8 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
   footer.append(scan, scanStatus); panel.append(header, search, bookmarkFilter, list, footer);
   rail.append(expand, scanRail, bookmarkRail, ticks);
   for (const button of [collapse, expand, clear, scanRail, bookmarkRail]) attachHint(button);
+  localize();
+  const stopLanguage = onLanguageChange(() => { localize(); render(); });
   shadow.append(style, panel, rail, tooltip, controlHint); document.body.append(host);
   return {
     host,
@@ -339,13 +392,12 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
       render();
     },
     setHistoryState(state: HistoryState): void {
-      busy = state.busy; canSeek = state.canSeek === true; scanLabel.textContent = busy ? '停止并返回原位置' : '扫描历史问题';
+      busy = state.busy;
+      canSeek = state.canSeek === true;
       scanStatus.textContent = state.text;
       scanRail.dataset.busy = String(busy);
-      scanRail.dataset.error = String(!busy && state.text.startsWith('定位失败'));
       hideHint();
-      scanRail.dataset.hint = busy ? '停止并返回原位置' : state.text.startsWith('定位失败') ? state.text : '扫描历史问题，结束后返回原阅读位置';
-      scanRail.setAttribute('aria-label', busy ? '停止并返回原位置' : '扫描历史问题');
+      updateScanLabel(state.seekFailed ? state.text : '');
       panel.setAttribute('aria-busy', String(busy));
       if (busy) hidePreview();
       for (const button of [...buttons.values(), ...tickButtons.values(), ...bookmarkButtons.values()]) button.disabled = busy && !canSeek;
@@ -376,13 +428,13 @@ export function createQuestionPanel(document: Document, onJump: (key: string, fr
       previewWidth = collapsed ? Math.max(0, Math.min(340, viewportWidth - layout.left - 42 - 16)) : layout.width;
       layoutHeight = layout.height;
       expand.disabled = layout.gutter < 200;
-      expand.dataset.hint = expand.disabled ? '左侧空间不足以展开列表，请收起 ChatGPT 侧边栏或放大窗口' : '展开问题导航';
+      updateExpandHint();
       host.style.setProperty('--preview-width', `${previewWidth}px`);
       host.style.left = `${Math.round(layout.left)}px`; host.style.top = `${Math.round(layout.top)}px`;
       host.style.width = `${Math.round(layout.width)}px`; host.style.maxHeight = `${Math.round(layout.height)}px`;
     },
     setTheme(dark: boolean): void { host.dataset.theme = dark ? 'dark' : 'light'; },
     setFontFamily(family: string): void { if (family) host.style.setProperty('--page-font', family); },
-    dispose(): void { hidePreview(); hideHint(); document.removeEventListener('pointerdown', outside); questions = []; bookmarks = []; input.value = ''; buttons.clear(); tickButtons.clear(); bookmarkButtons.clear(); list.replaceChildren(); ticks.replaceChildren(); host.remove(); },
+    dispose(): void { stopLanguage(); hidePreview(); hideHint(); document.removeEventListener('pointerdown', outside); questions = []; bookmarks = []; input.value = ''; buttons.clear(); tickButtons.clear(); bookmarkButtons.clear(); list.replaceChildren(); ticks.replaceChildren(); host.remove(); },
   };
 }

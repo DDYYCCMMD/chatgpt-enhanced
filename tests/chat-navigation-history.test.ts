@@ -8,6 +8,9 @@ import { createQuestionDiscovery } from '../src/features/chat-navigation/discove
 import type { Question } from '../src/features/chat-navigation/types.ts';
 import { navigationDom } from './helpers/navigation-dom.ts';
 import { createMessageJumper, moveConversation } from '../src/features/chat-navigation/scroll.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 function setup(t: TestContext, limit = 2000, maxSteps = 40, timing: { settleMs?: number; stabilityMs?: number; boundaryMs?: number; orderGuide?: boolean; maxDurationMs?: number; verifyScan?: boolean } = {}) {
   const s = navigationDom();

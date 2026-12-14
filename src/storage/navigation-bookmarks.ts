@@ -9,8 +9,8 @@ function parseBookmark(value: unknown): IndexedQuestion | undefined {
   return parseStoredQuestion(value, typeof order === 'number' && Number.isSafeInteger(order) && order > 0 ? order : 1);
 }
 
-function bookmarkSnapshot({ key, preview, tooltip, position, order, identityKeys }: IndexedQuestion) {
-  return { key, preview, tooltip, position, order, identityKeys };
+function bookmarkSnapshot({ key, preview, tooltip, position, order, identityKeys, placeholder }: IndexedQuestion) {
+  return { key, preview, tooltip, position, order, identityKeys, ...(placeholder && { placeholder }) };
 }
 
 export type StoredBookmark = ReturnType<typeof bookmarkSnapshot>;

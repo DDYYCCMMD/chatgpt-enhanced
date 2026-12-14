@@ -11,6 +11,9 @@ import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { createFeatureController } from '../src/shared/feature.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
 import { FIRST_CONVERSATION, SECOND_CONVERSATION, navigationDom, bubbleNavigationDom, settleNavigation } from './helpers/navigation-dom.ts';
+import { setLanguage } from '../src/shared/language.ts';
+
+setLanguage('zh-CN');
 
 function setup(t: TestContext, bubbles = false, rail = false) {
   const context = bubbles ? bubbleNavigationDom() : navigationDom();

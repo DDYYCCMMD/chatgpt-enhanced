@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/shared/language.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -5,6 +6,8 @@ import { codexCloudTaskIdFromUrl, discoverCodexCloudTasks } from '../src/feature
 import { enableCodexCloudColors } from '../src/features/codex-cloud-colors/index.ts';
 import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
+
+setLanguage('en');
 
 const taskId = 'task_e_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const otherTaskId = 'task_b_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

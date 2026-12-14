@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,23 +11,27 @@
       <header>
         <h1>ChatGPT Enhanced</h1>
         <p id="version" class="muted"></p>
+        <select id="language" aria-label="Interface language" data-zh-aria-label="界面语言" disabled>
+          <option value="en" lang="en">English</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
+        </select>
       </header>
       <fieldset id="features" disabled>
-        <legend>功能</legend>
+        <legend data-zh="功能">Features</legend>
         <button type="button" id="guide-toggle" aria-expanded="false" aria-controls="guide-intro guide-tip">
-          <span>使用指南</span>
+          <span data-zh="使用指南">Guide</span>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
         <div class="essentials">
-          <p id="guide-intro" hidden>按需打开右侧开关，再打开或刷新 ChatGPT。</p>
+          <p id="guide-intro" hidden data-zh="按需打开右侧开关，再打开或刷新 ChatGPT。">Turn on a feature, then open or refresh ChatGPT.</p>
           <label class="feature">
-            <span><strong>聊天上色 <span lang="en">Chat Colors</span></strong><small>右键点击侧边栏里的聊天，选择颜色。</small></span>
+            <span><strong><span lang="zh-CN">聊天上色</span> <span lang="en">Chat Colors</span></strong><small data-zh="右键点击侧边栏里的聊天，选择颜色。">Right-click a chat in the sidebar to pick a color.</small></span>
             <input type="checkbox" id="chatColors" />
           </label>
           <label class="feature">
-            <span><strong>问题导航 <span lang="en">Chat Navigation</span></strong><small>在已有对话里，点左侧刻度跳到对应问题。</small></span>
+            <span><strong><span lang="zh-CN">问题导航</span> <span lang="en">Chat Navigation</span></strong><small data-zh="在已有对话里，点左侧刻度跳到对应问题。">Click a left-side tick to jump to a question.</small></span>
             <input type="checkbox" id="chatNavigation" />
           </label>
           <div id="guide-tip" hidden>
@@ -35,37 +39,37 @@
               <path d="M4 4h5M4 12h9M4 28h9M4 36h5" stroke="currentColor" opacity=".4" stroke-width="2" stroke-linecap="round"/>
               <path d="M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            <p>悬停在刻度上预览问题，点顶部图标展开列表。<br />看不到刻度？试试收起侧边栏或放大窗口。</p>
+            <p><span data-zh="悬停在刻度上预览问题，点顶部图标展开列表。">Hover to preview. Click the top icon for the list.</span><br /><span data-zh="看不到刻度？试试收起侧边栏或放大窗口。">No ticks? Collapse the sidebar or widen the window.</span></p>
           </div>
         </div>
         <label class="feature">
-          <span><strong>项目上色 <span lang="en">Project Colors</span></strong><small>右键点击侧边栏里的项目，选择颜色。</small></span>
+          <span><strong><span lang="zh-CN">项目上色</span> <span lang="en">Project Colors</span></strong><small data-zh="右键点击侧边栏里的项目，选择颜色。">Right-click a project in the sidebar to pick a color.</small></span>
           <input type="checkbox" id="projectColors" />
         </label>
         <label class="feature">
-          <span><strong>Codex 上色 <span lang="en">Codex Cloud Colors</span></strong><small>为 Codex 对话和任务设置颜色。</small></span>
+          <span><strong><span lang="zh-CN">Codex 上色</span> <span lang="en">Codex Cloud Colors</span></strong><small data-zh="为 Codex 对话和任务设置颜色。">Color your Codex chats and tasks.</small></span>
           <input type="checkbox" id="codexCloudColors" />
         </label>
       </fieldset>
-      <p id="status" role="status" aria-live="polite">正在读取设置…</p>
+      <p id="status" role="status" aria-live="polite" data-zh="正在读取设置…">Loading settings…</p>
       <fieldset id="history-backup" disabled>
-        <legend>本地数据</legend>
-        <label class="feature"><span><strong>本地备份问题目录</strong><small>仅存问题预览与标识，不存助手回答。<br />最多 8 个会话，每个 300 条。</small></span><input type="checkbox" id="navigationBackup" /></label>
-        <button type="button" id="clear-navigation-backup">关闭并清除所有目录备份</button>
+        <legend data-zh="本地数据">Local data</legend>
+        <label class="feature"><span><strong data-zh="本地备份问题目录">Back up the question list locally</strong><small><span data-zh="仅存问题预览与标识，不存助手回答。">Saves question previews and IDs. Excludes replies.</span><br /><span data-zh="最多 8 个会话，每个 300 条。">Up to 8 chats and 300 questions per chat.</span></small></span><input type="checkbox" id="navigationBackup" /></label>
+        <button type="button" id="clear-navigation-backup" data-zh="关闭并清除所有目录备份">Turn off and clear all question list backups</button>
       </fieldset>
       <p id="backup-status" role="status" aria-live="polite"></p>
-      <a class="library-link" href="../bookmarks/index.html" target="_blank" rel="noopener">问题书签库 <span aria-hidden="true">↗</span></a>
-      <a class="library-link" href="../color-overview/index.html" target="_blank" rel="noopener">已标色条目 <span aria-hidden="true">↗</span></a>
+      <a class="library-link" href="../bookmarks/index.html" target="_blank" rel="noopener"><span data-zh="问题书签库">Question bookmarks</span> <span aria-hidden="true">↗</span></a>
+      <a class="library-link" href="../color-overview/index.html" target="_blank" rel="noopener"><span data-zh="已标色条目">Colored items</span> <span aria-hidden="true">↗</span></a>
       <details id="preferences-backup">
-        <summary>配置备份与迁移</summary>
-        <small>用本地 JSON 文件迁移功能开关、已应用颜色和常用色。</small>
+        <summary data-zh="配置备份与迁移">Back up and transfer settings</summary>
+        <small data-zh="用本地 JSON 文件迁移功能开关、已应用颜色和常用色。">Move feature settings, assigned colors and favorites with a local JSON file.</small>
         <label class="bookmark-option">
           <input type="checkbox" id="export-bookmarks" />
-          <span>包含问题书签<small>勾选后，文件将包含已收藏问题的预览文字。</small></span>
+          <span><span data-zh="包含问题书签">Include question bookmarks</span><small data-zh="勾选后，文件将包含已收藏问题的预览文字。">Includes previews of bookmarked questions.</small></span>
         </label>
         <div class="preferences-actions">
-          <button type="button" id="export-preferences">导出配置</button>
-          <button type="button" id="choose-preferences">选择配置文件</button>
+          <button type="button" id="export-preferences" data-zh="导出配置">Export settings</button>
+          <button type="button" id="choose-preferences" data-zh="选择配置文件">Choose file</button>
         </div>
         <input type="file" id="preferences-file" accept=".json,application/json" hidden />
         <div id="preferences-preview" hidden>
@@ -76,26 +80,26 @@
           </details>
           <fieldset id="preferences-conflicts" hidden>
             <legend id="preferences-conflict-count"></legend>
-            <p>默认保留本机设置。勾选需要用备份覆盖的条目。</p>
+            <p data-zh="默认保留本机设置。勾选需要用备份覆盖的条目。">Local settings are kept by default. Select items to replace with the backup.</p>
             <ul id="preferences-conflict-list"></ul>
           </fieldset>
           <label class="bookmark-option" id="restore-bookmark-option" hidden>
             <input type="checkbox" id="restore-bookmarks" />
-            <span>恢复问题书签</span>
+            <span data-zh="恢复问题书签">Restore question bookmarks</span>
           </label>
           <div class="preferences-actions">
-            <button type="button" id="confirm-preferences" disabled>确认导入</button>
-            <button type="button" id="cancel-preferences">取消</button>
+            <button type="button" id="confirm-preferences" disabled data-zh="确认导入">Confirm import</button>
+            <button type="button" id="cancel-preferences" data-zh="取消">Cancel</button>
           </div>
         </div>
         <p id="preferences-status" role="status" aria-live="polite"></p>
       </details>
       <details>
-        <summary>页面诊断</summary>
-        <button type="button" id="check-page">检查当前页</button>
+        <summary data-zh="页面诊断">Page diagnostics</summary>
+        <button type="button" id="check-page" data-zh="检查当前页">Check current page</button>
         <p id="page-status" role="status" aria-live="polite"></p>
       </details>
-      <footer>所有设置仅保存在本机，不上传对话内容。</footer>
+      <footer data-zh="所有设置仅保存在本机，不上传对话内容。">Settings stay on this device. Chats are never uploaded.</footer>
     </main>
   </body>
 </html>

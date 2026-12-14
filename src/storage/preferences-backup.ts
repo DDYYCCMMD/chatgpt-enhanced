@@ -1,3 +1,4 @@
+import { t } from '../shared/language.ts';
 import { FEATURE_IDS } from '../shared/settings.ts';
 import { colorToHex } from '../shared/sidebar-colors/palette.ts';
 import type { Color, HexColor } from '../shared/sidebar-colors/palette.ts';
@@ -64,19 +65,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function parsePreferencesBackup(text: string): PreferencesBackup {
   let data: unknown;
   try { data = JSON.parse(text); }
-  catch { throw new SyntaxError('文件不是有效的 JSON。'); }
-  if (!isRecord(data) || data.format !== FORMAT) throw new SyntaxError('请选择 ChatGPT Enhanced 导出的配置文件。');
-  if (data.version !== 1 && data.version !== 2) throw new SyntaxError('当前扩展版本无法读取此配置文件。');
-  if (!isRecord(data.preferences)) throw new SyntaxError('配置文件缺少有效的设置条目。');
+  catch { throw new SyntaxError(t('文件不是有效的 JSON。', 'Invalid JSON file.')); }
+  if (!isRecord(data) || data.format !== FORMAT) throw new SyntaxError(t('请选择 ChatGPT Enhanced 导出的配置文件。', 'Choose a settings file exported by ChatGPT Enhanced.'));
+  if (data.version !== 1 && data.version !== 2) throw new SyntaxError(t('当前扩展版本无法读取此配置文件。', 'This version cannot read that settings file.'));
+  if (!isRecord(data.preferences)) throw new SyntaxError(t('配置文件缺少有效的设置条目。', 'Missing or invalid settings.'));
   const preferences = collectPreferences(data.preferences);
   if (Object.keys(preferences).length !== Object.keys(data.preferences).length) {
-    throw new SyntaxError('配置文件包含无效或不受支持的设置条目。');
+    throw new SyntaxError(t('配置文件包含无效或不受支持的设置条目。', 'The file contains invalid or unsupported settings.'));
   }
   if (data.version === 1) return { format: FORMAT, version: 1, preferences };
-  if (!isRecord(data.bookmarks)) throw new SyntaxError('配置文件缺少有效的问题书签。');
+  if (!isRecord(data.bookmarks)) throw new SyntaxError(t('配置文件缺少有效的问题书签。', 'The file has no valid question bookmarks.'));
   const bookmarks = collectNavigationBookmarks(data.bookmarks);
   if (Object.keys(bookmarks).length !== Object.keys(data.bookmarks).length) {
-    throw new SyntaxError('配置文件包含无效的问题书签。');
+    throw new SyntaxError(t('配置文件包含无效的问题书签。', 'The file contains invalid question bookmarks.'));
   }
   return { format: FORMAT, version: 2, preferences, bookmarks };
 }

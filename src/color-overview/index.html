@@ -1,74 +1,74 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>已标色条目 · ChatGPT Enhanced</title>
+    <title data-zh="已标色条目 · ChatGPT Enhanced">Colored items · ChatGPT Enhanced</title>
     <script type="module" src="./index.ts"></script>
   </head>
   <body>
     <main>
       <header class="overview-header">
-        <h1>已标色条目</h1>
-        <button id="manage" class="control" type="button" aria-pressed="false" aria-controls="results" hidden>管理</button>
+        <h1 data-zh="已标色条目">Colored items</h1>
+        <button id="manage" class="control" type="button" aria-pressed="false" aria-controls="results" hidden data-zh="管理">Manage</button>
       </header>
       <div id="item-filters" hidden>
-        <input id="item-search" type="search" placeholder="搜索标题" aria-label="搜索已标色条目的标题" autocomplete="off" />
-        <select id="item-kind" aria-label="按条目类型筛选">
-          <option value="">全部类型</option>
-          <option value="project">项目</option>
-          <option value="chat">聊天</option>
+        <input id="item-search" type="search" placeholder="Search titles" data-zh-placeholder="搜索标题" aria-label="Search colored items by title" data-zh-aria-label="搜索已标色条目的标题" autocomplete="off" />
+        <select id="item-kind" aria-label="Filter by type" data-zh-aria-label="按条目类型筛选">
+          <option value="" data-zh="全部类型">All types</option>
+          <option value="project" data-zh="项目">Projects</option>
+          <option value="chat" data-zh="聊天">Chats</option>
           <option value="codex-cloud">Codex Cloud</option>
         </select>
       </div>
-      <div id="colors" role="group" aria-label="按颜色筛选" hidden></div>
-      <p id="status" role="status">正在读取本机标色记录…</p>
+      <div id="colors" role="group" aria-label="Filter by color" data-zh-aria-label="按颜色筛选" hidden></div>
+      <p id="status" role="status" data-zh="正在读取本机标色记录…">Loading colored items…</p>
       <p id="title-sync-note" class="title-sync-note" role="status" hidden>
         <strong id="title-sync-count"></strong>
         <span id="title-sync-impact" hidden></span>
-        <span>在 ChatGPT 侧边栏展开更多聊天或项目，条目显示后会自动补齐标题。</span>
+        <span data-zh="在 ChatGPT 侧边栏展开更多聊天或项目，条目显示后会自动补齐标题。">Show more chats or projects in the ChatGPT sidebar to fill in missing titles.</span>
       </p>
       <div class="manage-feedback">
         <p id="manage-status" role="status" tabindex="-1"></p>
-        <div id="batch-history" class="history-controls" role="group" aria-label="批量操作记录" hidden>
-          <button id="batch-undo" class="control" type="button" title="撤销批量操作" aria-label="撤销批量操作" disabled>←</button>
-          <button id="batch-redo" class="control" type="button" title="重做批量操作" aria-label="重做批量操作" disabled>→</button>
+        <div id="batch-history" class="history-controls" role="group" aria-label="Batch edit history" data-zh-aria-label="批量操作记录" hidden>
+          <button id="batch-undo" class="control" type="button" title="Undo batch edit" data-zh-title="撤销批量操作" aria-label="Undo batch edit" data-zh-aria-label="撤销批量操作" disabled>←</button>
+          <button id="batch-redo" class="control" type="button" title="Redo batch edit" data-zh-title="重做批量操作" aria-label="Redo batch edit" data-zh-aria-label="重做批量操作" disabled>→</button>
         </div>
       </div>
-      <div id="batch-controls" role="group" aria-label="批量管理" hidden>
-        <label><input id="select-visible" type="checkbox" />全选当前结果</label>
-        <span id="batch-count" aria-live="polite">已选 0 项</span>
-        <button id="batch-edit" class="control" type="button" disabled>批量改色</button>
-        <button id="batch-remove" class="control" type="button" disabled>批量取消标色</button>
+      <div id="batch-controls" role="group" aria-label="Batch actions" data-zh-aria-label="批量管理" hidden>
+        <label><input id="select-visible" type="checkbox" /><span data-zh="全选当前结果">Select all results</span></label>
+        <span id="batch-count" aria-live="polite" data-zh="已选 0 项">0 selected</span>
+        <button id="batch-edit" class="control" type="button" disabled data-zh="批量改色">Change colors</button>
+        <button id="batch-remove" class="control" type="button" disabled data-zh="批量取消标色">Remove colors</button>
       </div>
       <div id="results"></div>
     </main>
     <dialog id="color-editor" aria-labelledby="editor-title" aria-describedby="editor-item">
-      <h2 id="editor-title">修改颜色</h2>
+      <h2 id="editor-title" data-zh="修改颜色">Change color</h2>
       <p id="editor-item"></p>
       <form id="editor-form">
         <fieldset id="editor-fields">
-          <div id="editor-presets" role="group" aria-label="预设颜色"></div>
-          <label id="editor-favorite-label">常用色<select id="editor-favorites"></select></label>
+          <div id="editor-presets" role="group" aria-label="Preset colors" data-zh-aria-label="预设颜色"></div>
+          <label id="editor-favorite-label"><span data-zh="常用色">Favorites</span><select id="editor-favorites"></select></label>
           <div class="custom-color">
-            <label>取色<input id="editor-picker" type="color" /></label>
+            <label><span data-zh="取色">Color</span><input id="editor-picker" type="color" /></label>
             <label>HEX<input id="editor-hex" type="text" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" /></label>
           </div>
           <p id="editor-error" role="status"></p>
           <div class="editor-actions">
-            <button id="editor-cancel" class="control" type="button">取消</button>
-            <button class="control primary" type="submit">保存</button>
+            <button id="editor-cancel" class="control" type="button" data-zh="取消">Cancel</button>
+            <button class="control primary" type="submit" data-zh="保存">Save</button>
           </div>
         </fieldset>
       </form>
     </dialog>
     <dialog id="batch-remove-dialog" aria-labelledby="batch-remove-title" aria-describedby="batch-remove-summary">
-      <h2 id="batch-remove-title">批量取消标色</h2>
+      <h2 id="batch-remove-title" data-zh="批量取消标色">Remove colors</h2>
       <p id="batch-remove-summary"></p>
       <p id="batch-remove-error" role="status"></p>
       <div class="editor-actions">
-        <button id="batch-remove-cancel" class="control" type="button" autofocus>返回</button>
-        <button id="batch-remove-confirm" class="control primary" type="button">取消标色</button>
+        <button id="batch-remove-cancel" class="control" type="button" autofocus data-zh="返回">Back</button>
+        <button id="batch-remove-confirm" class="control primary" type="button" data-zh="取消标色">Remove color</button>
       </div>
     </dialog>
   </body>

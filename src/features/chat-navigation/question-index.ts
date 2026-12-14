@@ -98,7 +98,8 @@ export function createQuestionIndex(window: Window, limit = 2000) {
             previousWindow = previousWindow.map((item) => item === alias ? key : item);
           }
         }
-        entries.set(key, { key, identityKeys: question.identityKeys ?? [], preview, tooltip, searchText, order: ordinal, position: Math.max(0, position),
+        entries.set(key, { key, identityKeys: question.identityKeys ?? [], preview, tooltip, searchText, order: ordinal,
+          ...(question.placeholder && { placeholder: true }), position: Math.max(0, position),
           positionSample: { height: container?.scrollHeight ?? question.message.ownerDocument.scrollingElement?.scrollHeight ?? 0,
             width: container?.clientWidth || window.innerWidth } });
         windowKeys.push(key);
