@@ -69,6 +69,8 @@ Click the star next to a question in the expanded navigation list, or in the pre
 
 Bookmarks save a stable message identifier, a bounded question preview, and a scroll hint in local Chrome storage. They are scoped to their conversation and persist independently of the optional directory backup. Jumping to a bookmark uses the same identity and preview checks as ordinary navigation. Older messages may need to load first. A bookmark whose message has changed can still be removed from the filtered list.
 
+Open **问题书签库** from the extension popup to search saved questions across conversations. Each result opens its conversation in a new tab. With **Chat Navigation** enabled, the destination uses the saved bookmark and verifies the original message before jumping. The search uses the question previews already saved on this device.
+
 ## Back up and transfer preferences
 
 Open **配置备份与迁移** in the extension popup. **导出配置** downloads a local JSON file containing saved feature toggles, applied Project, Chat and Codex Cloud colors, and named favorite colors. Sidebar colors use stable item IDs. Select **包含问题书签** to include saved bookmarks, their question previews, and the identifiers and position hints used for jumps. The separate question directory backup stays in Chrome's local extension storage.

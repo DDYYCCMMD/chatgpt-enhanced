@@ -1,8 +1,8 @@
 import type { IndexedQuestion } from '../features/chat-navigation/types.ts';
+import { isBookmarkConversationId } from '../shared/bookmark-link.ts';
 import { parseStoredQuestion } from './navigation-backup.ts';
 
 export const NAVIGATION_BOOKMARK_PREFIX = 'navigation.bookmark.v1.';
-const ROUTE_PATTERN = /^[a-z0-9-]{1,128}$/;
 
 function parseBookmark(value: unknown): IndexedQuestion | undefined {
   const order = (value as Partial<IndexedQuestion> | undefined)?.order;
@@ -21,7 +21,7 @@ export function collectNavigationBookmarks(values: Record<string, unknown>): Rec
     if (!key.startsWith(NAVIGATION_BOOKMARK_PREFIX)) continue;
     const suffix = key.slice(NAVIGATION_BOOKMARK_PREFIX.length);
     const separator = suffix.indexOf('.');
-    if (separator < 0 || !ROUTE_PATTERN.test(suffix.slice(0, separator))) continue;
+    if (separator < 0 || !isBookmarkConversationId(suffix.slice(0, separator))) continue;
     const entry = parseBookmark(value);
     if (entry && entry.key === suffix.slice(separator + 1)) bookmarks[key] = bookmarkSnapshot(entry);
   }
@@ -64,7 +64,7 @@ export function createNavigationBookmarks(options: {
   return {
     activate(route: string | null): void {
       const version = ++generation;
-      prefix = route && ROUTE_PATTERN.test(route) ? `${NAVIGATION_BOOKMARK_PREFIX}${route}.` : '';
+      prefix = route && isBookmarkConversationId(route) ? `${NAVIGATION_BOOKMARK_PREFIX}${route}.` : '';
       ready = false; entries.clear(); pendingChanges.clear(); publish();
       if (!available || !prefix) return;
       void chrome.storage.local.get(null).then((stored) => {

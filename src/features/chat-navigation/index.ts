@@ -14,6 +14,7 @@ import { createNavigationBookmarks } from '../../storage/navigation-bookmarks.ts
 import type { ColumnSnapshot } from './layout.ts';
 import { matchingBookmark, sameQuestionSnapshot } from './identity.ts';
 import { createQuestionEditTracker } from './edits.ts';
+import { bookmarkKeyFromHash } from '../../shared/bookmark-link.ts';
 
 interface Session {
   scope: ConversationScope;
@@ -33,6 +34,10 @@ export function enableChatNavigation(document: Document, window: Window): () => 
   const index = createQuestionIndex(window);
   const edits = createQuestionEditTracker();
   let bookmarkEntries: readonly IndexedQuestion[] = [];
+  let bookmarksReady = false;
+  const bookmarkHash = window.location.hash;
+  const bookmarkRoute = conversationId(window.location.pathname);
+  let pendingBookmark = bookmarkRoute ? bookmarkKeyFromHash(bookmarkHash) : undefined;
   let columnSnapshot: ColumnSnapshot | null = null;
   let blocked = new WeakMap<HTMLElement, string>();
   let seen = new WeakMap<HTMLElement, string>();
@@ -55,7 +60,16 @@ export function enableChatNavigation(document: Document, window: Window): () => 
   });
   const bookmarkByKey = (key: string) => bookmarkEntries.find((entry) => entry.key === key);
   const navigationEntry = (key: string) => index.get(key) ?? (index.isRetired(key) ? undefined : bookmarkByKey(key));
-  const panel = createQuestionPanel(document, (key, fromBookmark) => {
+  function clearPendingBookmark(): void {
+    if (!pendingBookmark) return;
+    pendingBookmark = undefined;
+    if (window.location.hash === bookmarkHash && conversationId(window.location.pathname) === bookmarkRoute) {
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, '', pathname + search);
+    }
+  }
+
+  function jumpToQuestion(key: string, fromBookmark = false): void {
     if (syncRoute()) { scheduleRefresh(); return; }
     const requested = fromBookmark ? bookmarkByKey(key) : index.get(key);
     const previousQuestion = session?.questions.find((item) => item.key === key);
@@ -82,6 +96,11 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     }
     // Mounted destinations also need verification after the site's scroll reflow.
     void session.history.seek(key);
+  }
+
+  const panel = createQuestionPanel(document, (key, fromBookmark) => {
+    clearPendingBookmark();
+    jumpToQuestion(key, fromBookmark);
   }, () => { panel.setCollapsed(!panel.isCollapsed()); scheduleLayout(); }, () => {
     if (!session) return;
     if (session.history.busy) session.history.cancel(true);
@@ -102,7 +121,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     if (saved || !current.missingFromScan) void bookmarks.set(saved ?? current, !saved);
   });
   const bookmarks = createNavigationBookmarks({
-    update: (entries, ready) => { bookmarkEntries = entries; panel.setBookmarks(entries, ready); },
+    update: (entries, ready) => {
+      bookmarkEntries = entries;
+      bookmarksReady = ready;
+      panel.setBookmarks(entries, ready);
+      if (ready && pendingBookmark) scheduleRefresh();
+    },
     error: () => panel.setHistoryState({
       busy: session?.history.busy ?? false, canSeek: session?.history.canSeek ?? false, text: '本地书签读写失败，请重试。',
     }),
@@ -186,6 +210,7 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     edits.clear();
     columnSnapshot = null;
     route = next;
+    if (next !== bookmarkRoute) pendingBookmark = undefined;
     diagnostic.phase = next ? 'waiting-container' : 'waiting-conversation';
     discovery = createQuestionDiscovery();
     backup.activate(route);
@@ -287,6 +312,12 @@ export function enableChatNavigation(document: Document, window: Window): () => 
     composer = scope.main.querySelector<HTMLElement>('#composer-background, [data-testid="composer"], #prompt-textarea');
     if (composer) resizeObserver?.observe(composer);
     scheduleLayout();
+    if (pendingBookmark && bookmarksReady && next.length && !current.history.busy) {
+      const key = pendingBookmark;
+      const onRequestedPage = route === bookmarkRoute && window.location.hash === bookmarkHash;
+      clearPendingBookmark();
+      if (onRequestedPage) jumpToQuestion(key, true);
+    }
   }
 
   const onLocation = (): void => { if (syncRoute()) scheduleRefresh(); };

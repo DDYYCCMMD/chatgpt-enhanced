@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>问题书签库 · ChatGPT Enhanced</title>
+    <script type="module" src="./index.ts"></script>
+  </head>
+  <body>
+    <main>
+      <h1>问题书签库</h1>
+      <label for="search">搜索收藏的问题</label>
+      <input type="search" id="search" autocomplete="off" placeholder="输入问题关键词" />
+      <p id="navigation-note" hidden>在扩展弹窗开启 Chat Navigation 后，点击书签可直接定位问题。</p>
+      <p id="status" role="status">正在读取本机书签…</p>
+      <div id="results"></div>
+    </main>
+  </body>
+</html>
