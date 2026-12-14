@@ -15,7 +15,7 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     return result;
   }
 
-  async function save(id: string, color: Color | null, details?: ColorItemDetails): Promise<void> {
+  async function writeColor(id: string, color: Color | null, details?: ColorItemDetails, expected?: Color): Promise<boolean> {
     const normalized = parseColor(color);
     if (!isId(id) || id !== id.toLowerCase() || (color !== null && !normalized)) {
       throw new Error('Invalid sidebar color preference');
@@ -23,10 +23,11 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     const key = `${prefix}${id}`;
     const detailsKey = `${COLOR_ITEM_DETAILS_PREFIX}${key}`;
     const stored = await chrome.storage.local.get([key, detailsKey]);
+    if (expected !== undefined && parseColor(stored[key]) !== expected) return false;
     if (normalized === null) {
       const keys = [key, detailsKey].filter((name) => Object.hasOwn(stored, name));
       if (keys.length) await chrome.storage.local.remove(keys);
-      return;
+      return true;
     }
     const writes: Record<string, unknown> = {};
     if (stored[key] !== normalized) writes[key] = normalized;
@@ -36,6 +37,15 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
       if (next.title !== previous.title || next.path !== previous.path) writes[detailsKey] = next;
     }
     if (Object.keys(writes).length) await chrome.storage.local.set(writes);
+    return true;
+  }
+
+  async function save(id: string, color: Color | null, details?: ColorItemDetails): Promise<void> {
+    await writeColor(id, color, details);
+  }
+
+  function changeExistingColor(id: string, expected: Color, color: Color | null): Promise<boolean> {
+    return writeColor(id, color, undefined, expected);
   }
 
   async function fillMissingDetails(
@@ -94,7 +104,7 @@ export function createColorStore(prefix: string, isId: (id: string) => boolean) 
     };
   }
 
-  return { prefix, parse, save, fillMissingDetails, observe };
+  return { prefix, parse, save, changeExistingColor, fillMissingDetails, observe };
 }
 
 export type ColorStore = ReturnType<typeof createColorStore>;

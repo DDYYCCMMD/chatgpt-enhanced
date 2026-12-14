@@ -7,6 +7,7 @@ import { enableChatColors } from '../src/features/chat-colors/index.ts';
 import { chatColorStore } from '../src/storage/chat-colors.ts';
 import { codexCloudColorStore } from '../src/storage/codex-cloud-colors.ts';
 import { COLOR_ITEM_DETAILS_PREFIX } from '../src/storage/color-item-details.ts';
+import { FAVORITE_COLOR_PREFIX } from '../src/storage/favorite-colors.ts';
 import { exportPreferences } from '../src/storage/preferences-backup.ts';
 import { projectColorStore } from '../src/storage/project-colors.ts';
 import { mockChromeStorage } from './helpers/chrome-storage.ts';
@@ -20,6 +21,14 @@ const codexKey = `${codexCloudColorStore.prefix}${codex}`;
 const detailsKey = (key: string) => `${COLOR_ITEM_DETAILS_PREFIX}${key}`;
 const html = readFileSync(new URL('../src/color-overview/index.html', import.meta.url), 'utf8');
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function installDialogTestMethods(dialog: HTMLDialogElement): void {
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  dialog.close = () => {
+    dialog.removeAttribute('open');
+    dialog.dispatchEvent(new dialog.ownerDocument.defaultView!.Event('close'));
+  };
+}
 
 test('overview lists saved colors without a sidebar, coalesces colors, and only links to matching ChatGPT paths', async (t) => {
   const storage = mockChromeStorage({
@@ -142,4 +151,107 @@ test('backfill keeps saved titles and skips missing or inactive color records', 
   await chatColorStore.save(chat, 'red');
   await chatColorStore.fillMissingDetails(candidates, () => false);
   assert.deepEqual(storage.values, { [chatKey]: 'red' });
+});
+
+test('manage mode edits presets, favorites and custom colors and clears colors in the overview and sidebar', async (t) => {
+  const details = { title: 'Manage this chat', path: `/g/${project}/c/${chat}` };
+  const favoriteKey = `${FAVORITE_COLOR_PREFIX}88888888-8888-8888-8888-888888888888`;
+  const storage = mockChromeStorage({
+    [chatKey]: 'red', [detailsKey(chatKey)]: details, [projectKey]: 'red',
+    [favoriteKey]: { name: 'Ocean', color: '#007789' },
+  });
+  const page = new JSDOM(`<aside data-sidebar><a href="${details.path}">${details.title}</a></aside>`, { url: 'https://chatgpt.com/' });
+  const overview = new JSDOM(html);
+  const { document } = overview.window;
+  const dialog = document.querySelector<HTMLDialogElement>('#color-editor')!;
+  installDialogTestMethods(dialog);
+  const stop = enableChatColors(page.window.document, page.window as unknown as Window);
+  const close = bindColorOverview(document);
+  t.after(() => { close(); stop(); overview.window.close(); page.window.close(); });
+  const actions = () => [...document.querySelectorAll<HTMLButtonElement>('.row-actions button')];
+  const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
+  const manage = button('#manage');
+  const sidebarColor = () => page.window.document.querySelector('aside a')!.getAttribute('data-cge-chat-color');
+  await tick();
+  assert.equal(actions().length, 0);
+  document.querySelector<HTMLButtonElement>('#colors button:nth-child(2)')!.click();
+  manage.click();
+  assert.equal(manage.getAttribute('aria-pressed'), 'true');
+  assert.equal(actions().length, 4);
+  actions()[2]!.click();
+  assert.equal(dialog.open, true);
+  assert.equal(document.getElementById('editor-item')!.textContent, details.title);
+  assert.equal(button('#editor-presets button').getAttribute('aria-pressed'), 'true');
+  button('#editor-presets button:last-child').click();
+  button('#editor-form button[type="submit"]').click();
+  await tick();
+  assert.equal(dialog.open, false);
+  assert.equal(storage.values[chatKey], 'purple');
+  assert.equal(sidebarColor(), 'purple');
+  assert.equal(actions().length, 2, 'the edited chat leaves the active red filter');
+  assert.equal(document.activeElement, actions()[0]);
+  button('#colors button').click();
+  actions()[2]!.click();
+  const favorites = document.querySelector<HTMLSelectElement>('#editor-favorites')!;
+  favorites.value = '#007789';
+  favorites.dispatchEvent(new overview.window.Event('change'));
+  button('#editor-form button[type="submit"]').click();
+  await tick();
+  assert.equal(storage.values[chatKey], '#007789');
+  assert.equal(sidebarColor(), '#007789');
+
+  actions()[2]!.click();
+  const hex = document.querySelector<HTMLInputElement>('#editor-hex')!;
+  hex.value = '#bad';
+  hex.dispatchEvent(new overview.window.Event('input'));
+  button('#editor-form button[type="submit"]').click();
+  assert.equal(hex.getAttribute('aria-invalid'), 'true');
+  assert.equal(storage.values[chatKey], '#007789');
+  hex.value = '#395FAB';
+  hex.dispatchEvent(new overview.window.Event('input'));
+  button('#editor-form button[type="submit"]').click();
+  await tick();
+  assert.equal(storage.values[chatKey], '#395fab');
+  assert.deepEqual(storage.values[detailsKey(chatKey)], details);
+
+  actions()[3]!.click();
+  await tick();
+  assert.equal(sidebarColor(), null);
+  assert.equal(storage.values[chatKey], undefined);
+  assert.equal(storage.values[detailsKey(chatKey)], undefined);
+  assert.equal(storage.values[projectKey], 'red');
+  assert.deepEqual(storage.values[favoriteKey], { name: 'Ocean', color: '#007789' });
+  assert.equal(actions().length, 2);
+  manage.click();
+  assert.equal(actions().length, 0);
+  assert.equal(document.querySelector('#results a')?.getAttribute('href'), `https://chatgpt.com/g/${project}/project`);
+});
+
+test('the editor can retry a failed save and respects a color removed by another page', async (t) => {
+  const storage = mockChromeStorage({ [codexKey]: '#332288' });
+  const overview = new JSDOM(html);
+  const { document } = overview.window;
+  const dialog = document.querySelector<HTMLDialogElement>('#color-editor')!;
+  installDialogTestMethods(dialog);
+  const dispose = bindColorOverview(document);
+  t.after(() => { dispose(); overview.window.close(); });
+  const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click();
+  await tick();
+  click('#manage');
+  click('.row-actions button');
+  click('#editor-presets button');
+  storage.state.failWrite = true;
+  click('#editor-form button[type="submit"]');
+  await tick();
+  assert.equal(dialog.open, true);
+  assert.match(document.getElementById('editor-error')!.textContent!, /保存颜色失败/);
+  assert.equal(storage.values[codexKey], '#332288');
+  storage.state.failWrite = false;
+  await codexCloudColorStore.save(codex, null);
+  await tick();
+  click('#editor-form button[type="submit"]');
+  await tick();
+  assert.equal(dialog.open, false);
+  assert.equal(storage.values[codexKey], undefined);
+  assert.match(document.getElementById('manage-status')!.textContent!, /已更新/);
 });
