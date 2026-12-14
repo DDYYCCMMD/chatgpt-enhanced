@@ -10,6 +10,8 @@ The popup uses a compact neutral settings list, semibold labels, and monochrome 
 
 ## Install and develop
 
+For the local beta ZIP, see the [installation and feedback guide](docs/beta-testing.zh-CN.md). The ZIP contains the built extension and can be installed without Node.js.
+
 Requirements: Node.js 22.18+ and npm, Chrome 111+ with Developer mode available.
 
 ```sh
