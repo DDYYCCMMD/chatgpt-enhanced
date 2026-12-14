@@ -1,9 +1,11 @@
 import type { Color } from '../shared/sidebar-colors/palette.ts';
 import { changeExistingColors } from '../storage/color-store.ts';
-import type { ColorUndo } from '../storage/color-undo.ts';
+import type { ColorHistoryStep } from '../storage/color-undo.ts';
 import type { FavoriteColor } from '../storage/favorite-colors.ts';
 import { bindColorEditor } from './editor.ts';
 import type { ColoredItem } from './items.ts';
+
+type HistoryDirection = 'undo' | 'redo';
 
 export function bindColorManagement(document: Document, favorites: () => FavoriteColor[], rerender: () => void) {
   const manage = document.querySelector<HTMLButtonElement>('#manage')!;
@@ -13,7 +15,9 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
   const selectAll = document.querySelector<HTMLInputElement>('#select-visible')!;
   const batchEdit = document.querySelector<HTMLButtonElement>('#batch-edit')!;
   const batchRemove = document.querySelector<HTMLButtonElement>('#batch-remove')!;
+  const historyControls = document.getElementById('batch-history')!;
   const undoButton = document.querySelector<HTMLButtonElement>('#batch-undo')!;
+  const redoButton = document.querySelector<HTMLButtonElement>('#batch-redo')!;
   const confirmation = document.querySelector<HTMLDialogElement>('#batch-remove-dialog')!;
   const confirmationSummary = document.getElementById('batch-remove-summary')!;
   const confirmationError = document.getElementById('batch-remove-error')!;
@@ -28,7 +32,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
   let targets: readonly ColoredItem[] = [];
   let managing = false;
   let busy = false;
-  let undo: ColorUndo | undefined;
+  let history: { step: ColorHistoryStep; direction: HistoryDirection } | undefined;
 
   function updateControls(): void {
     toolbar.hidden = !managing || (!visible.length && !busy);
@@ -37,8 +41,9 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     selectAll.indeterminate = selected.size > 0 && !selectAll.checked;
     selectAll.disabled = busy || !visible.length;
     batchEdit.disabled = batchRemove.disabled = busy || !selected.size;
-    undoButton.hidden = !undo;
-    undoButton.disabled = busy;
+    historyControls.hidden = !managing && !history;
+    undoButton.disabled = busy || history?.direction !== 'undo';
+    redoButton.disabled = busy || history?.direction !== 'redo';
     manage.disabled = cancel.disabled = confirm.disabled = busy;
     for (const [key, { checkbox, edit, remove }] of controls) {
       checkbox.checked = selected.has(key);
@@ -53,7 +58,10 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     try {
       const { changed, skipped, undo: nextUndo } = await changeExistingColors(items, color, batch);
       if (signal.aborted) { nextUndo?.dispose(); return; }
-      if (nextUndo) { undo?.dispose(); undo = nextUndo; }
+      if (nextUndo) {
+        history?.step.dispose();
+        history = { step: nextUndo, direction: 'undo' };
+      }
       if (batch) selected.clear();
       const result = color ? `已改色 ${changed} 项。` : `已取消 ${changed} 项标色。`;
       const skippedNote = skipped ? `${skipped} 项已更新并跳过。` : '';
@@ -64,25 +72,29 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     }
   }
 
-  undoButton.addEventListener('click', async () => {
-    if (!undo || busy) return;
+  async function reverseHistory(direction: HistoryDirection): Promise<void> {
+    if (history?.direction !== direction || busy) return;
     busy = true;
     updateControls();
     try {
-      const { restored, skipped } = await undo.restore();
-      if (signal.aborted) return;
-      undo = undefined;
-      message.textContent = `已恢复 ${restored} 项。${skipped ? ` ${skipped} 项后来已修改，已跳过。` : ''}`;
+      const { changed, skipped, next } = await history.step.reverse();
+      if (signal.aborted) { next?.dispose(); return; }
+      history = next ? { step: next, direction: direction === 'undo' ? 'redo' : 'undo' } : undefined;
+      const action = direction === 'undo' ? '恢复' : '重做';
+      message.textContent = `已${action} ${changed} 项。${skipped ? ` ${skipped} 项后来已修改，已跳过。` : ''}`;
     } catch {
-      if (!signal.aborted) message.textContent = '撤销失败，请重试。';
+      if (!signal.aborted) message.textContent = `${direction === 'undo' ? '撤销' : '重做'}失败，请重试。`;
     } finally {
       busy = false;
       if (!signal.aborted) {
         updateControls();
-        (undo ? undoButton : manage.hidden ? message : manage).focus();
+        (history ? (history.direction === 'undo' ? undoButton : redoButton) : manage.hidden ? message : manage).focus();
       }
     }
-  }, { signal });
+  }
+
+  undoButton.addEventListener('click', () => { void reverseHistory('undo'); }, { signal });
+  redoButton.addEventListener('click', () => { void reverseHistory('redo'); }, { signal });
 
   function action(text: string, label: string): HTMLButtonElement {
     const button = document.createElement('button');
@@ -138,7 +150,7 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     selected.clear();
     manage.setAttribute('aria-pressed', String(managing));
     manage.textContent = managing ? '完成' : '管理';
-    if (!undo) message.textContent = '';
+    if (!history) message.textContent = '';
     rerender();
   }, { signal });
   selectAll.addEventListener('change', () => {
@@ -196,9 +208,9 @@ export function bindColorManagement(document: Document, favorites: () => Favorit
     },
     dispose(): void {
       controller.abort();
-      undo?.dispose();
-      undo = undefined;
-      undoButton.hidden = true;
+      history?.step.dispose();
+      history = undefined;
+      historyControls.hidden = true;
       controls.clear();
       selected.clear();
       visible = [];

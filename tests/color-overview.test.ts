@@ -412,7 +412,7 @@ test('bulk actions apply only to visible selections, confirm reset, and batch wr
   assert.match(document.getElementById('manage-status')!.textContent!, /取消 1 项.*1 项已更新并跳过/);
 });
 
-test('undo recolor restores the original colors, skips later edits and can retry a failed write', async (t) => {
+test('undo and redo recolor skip later edits, support retries and replace history after a new batch', async (t) => {
   const storage = mockChromeStorage({ [projectKey]: 'red', [chatKey]: 'yellow' });
   const overview = new JSDOM(html);
   const { document } = overview.window;
@@ -421,15 +421,19 @@ test('undo recolor restores the original colors, skips later edits and can retry
   t.after(() => { close(); overview.window.close(); });
   const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
   const undo = button('#batch-undo');
+  const redo = button('#batch-redo');
   await tick();
-  assert.equal(undo.hidden, true);
+  assert.equal(document.getElementById('batch-history')!.hidden, true);
   button('#manage').click();
+  assert.equal(undo.disabled, true);
+  assert.equal(redo.disabled, true);
   document.querySelector<HTMLInputElement>('#select-visible')!.click();
   button('#batch-edit').click();
   button('#editor-presets button:nth-child(5)').click();
   button('#editor-form button[type="submit"]').click();
   await tick();
-  assert.equal(undo.hidden, false);
+  assert.equal(undo.disabled, false);
+  assert.equal(redo.disabled, true);
   assert.deepEqual(storage.values, { [projectKey]: 'blue', [chatKey]: 'blue' });
   assert.equal(storage.listeners.size, 2);
   await chatColorStore.save(chat, 'purple');
@@ -437,7 +441,7 @@ test('undo recolor restores the original colors, skips later edits and can retry
   storage.state.failWrite = true;
   undo.click();
   await tick();
-  assert.equal(undo.hidden, false);
+  assert.equal(undo.disabled, false);
   assert.match(document.getElementById('manage-status')!.textContent!, /撤销失败/);
   assert.deepEqual(storage.values, { [projectKey]: 'blue', [chatKey]: 'blue' });
   storage.state.failWrite = false;
@@ -445,11 +449,41 @@ test('undo recolor restores the original colors, skips later edits and can retry
   await tick();
   assert.deepEqual(storage.values, { [projectKey]: 'red', [chatKey]: 'blue' });
   assert.match(document.getElementById('manage-status')!.textContent!, /已恢复 1 项.*1 项后来已修改/);
-  assert.equal(undo.hidden, true);
-  assert.equal(storage.listeners.size, 1);
+  assert.equal(undo.disabled, true);
+  assert.equal(redo.disabled, false);
+  assert.equal(document.activeElement, redo);
+  assert.equal(storage.listeners.size, 2);
+
+  await chatColorStore.save(chat, 'green');
+  redo.click();
+  await tick();
+  assert.deepEqual(storage.values, { [projectKey]: 'blue', [chatKey]: 'green' });
+  assert.match(document.getElementById('manage-status')!.textContent!, /已重做 1 项/);
+  assert.equal(redo.disabled, true);
+  undo.click();
+  await tick();
+  assert.deepEqual(storage.values, { [projectKey]: 'red', [chatKey]: 'green' });
+  assert.equal(redo.disabled, false);
+  document.querySelector<HTMLInputElement>('#select-visible')!.click();
+  button('#batch-edit').click();
+  button('#editor-presets button:last-child').click();
+  button('#editor-form button[type="submit"]').click();
+  await tick();
+  assert.equal(redo.disabled, true);
+  assert.equal(undo.disabled, false);
+  assert.deepEqual(storage.values, { [projectKey]: 'purple', [chatKey]: 'purple' });
+
+  undo.click();
+  await tick();
+  await projectColorStore.save(project, 'yellow');
+  await projectColorStore.save(project, 'red');
+  redo.click();
+  await tick();
+  assert.deepEqual(storage.values, { [projectKey]: 'red', [chatKey]: 'purple' });
+  assert.match(document.getElementById('manage-status')!.textContent!, /已重做 1 项.*1 项后来已修改/);
 });
 
-test('undo batch clear remains available on an empty list and restores saved titles and routes', async (t) => {
+test('batch clear can be undone from an empty list, redone, and undone again with the latest title', async (t) => {
   const details = { title: 'Nested Chat', path: `/g/${project}/c/${chat}` };
   const initial = { [projectKey]: 'purple', [chatKey]: '#abcdef', [detailsKey(chatKey)]: details };
   const storage = mockChromeStorage(initial);
@@ -467,11 +501,21 @@ test('undo batch clear remains available on an empty list and restores saved tit
   await tick();
   assert.deepEqual(storage.values, {});
   assert.equal(document.getElementById('batch-controls')!.hidden, true);
-  assert.equal(button('#batch-undo').hidden, false);
+  assert.equal(button('#batch-undo').disabled, false);
   button('#batch-undo').click();
   await tick();
   assert.deepEqual(storage.values, initial);
   assert.equal(storage.state.writes, 1);
   assert.equal(document.querySelector<HTMLAnchorElement>('#results section:last-child a')!.href, `https://chatgpt.com${details.path}`);
   assert.match(document.getElementById('manage-status')!.textContent!, /已恢复 2 项/);
+
+  const refreshedDetails = { ...details, title: 'New sidebar title' };
+  await storage.local.set({ [detailsKey(chatKey)]: refreshedDetails });
+  button('#batch-redo').click();
+  await tick();
+  assert.deepEqual(storage.values, {});
+  button('#batch-undo').click();
+  await tick();
+  assert.deepEqual(storage.values, { ...initial, [detailsKey(chatKey)]: refreshedDetails });
+  assert.equal(storage.state.removals, 2);
 });

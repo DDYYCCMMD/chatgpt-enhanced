@@ -2,8 +2,8 @@ import { parseColor } from '../shared/sidebar-colors/palette.ts';
 import type { Color, ColorMap } from '../shared/sidebar-colors/palette.ts';
 import { COLOR_ITEM_DETAILS_PREFIX, parseColorItemDetails } from './color-item-details.ts';
 import type { ColorItemDetails } from './color-item-details.ts';
-import { watchColorUndo } from './color-undo.ts';
-import type { PreviousColor } from './color-undo.ts';
+import { watchColorChange } from './color-undo.ts';
+import type { ColorChange } from './color-undo.ts';
 
 export function createColorStore(prefix: string, isId: (id: string) => boolean) {
   function parse(values: Record<string, unknown>): ColorMap {
@@ -118,7 +118,7 @@ export async function changeExistingColors(items: readonly ExistingColorTarget[]
   const keys = [...expected.keys()];
   const stored = await chrome.storage.local.get(undoable && normalized === null
     ? keys.flatMap((key) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]) : keys);
-  const changed: PreviousColor[] = [];
+  const changed: ColorChange[] = [];
   let skipped = 0;
   for (const [key, previous] of expected) {
     const current = parseColor(stored[key]);
@@ -126,10 +126,10 @@ export async function changeExistingColors(items: readonly ExistingColorTarget[]
     if (current !== previous) skipped++;
     else if (current !== normalized) {
       const details = undoable && normalized === null ? parseColorItemDetails(stored[`${COLOR_ITEM_DETAILS_PREFIX}${key}`]) : undefined;
-      changed.push({ key, color: previous, ...(details && (details.title || details.path) && { details }) });
+      changed.push({ key, before: previous, after: normalized, ...(details && (details.title || details.path) && { details }) });
     }
   }
-  const undo = undoable && changed.length ? watchColorUndo(changed, normalized) : undefined;
+  const undo = undoable && changed.length ? watchColorChange(changed) : undefined;
   try {
     if (changed.length && normalized === null) {
       await chrome.storage.local.remove(changed.flatMap(({ key }) => [key, `${COLOR_ITEM_DETAILS_PREFIX}${key}`]));

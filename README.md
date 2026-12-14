@@ -108,7 +108,7 @@ Click **管理** (Manage) to edit an item's color directly in the overview. **�
 
 In Manage mode, select individual rows or **全选当前结果** to recolor or clear multiple items. If a filter hides a selected item, the overview drops that selection. The batch editor shows the number of selected items, and clearing colors asks for confirmation. Items whose color changed elsewhere after the operation was opened are skipped.
 
-After a batch change, **撤销** restores each affected item's previous color and restores saved sidebar details when undoing a clear. It skips items colored again or reset after the batch. The latest batch remains undoable while the overview stays open.
+The left arrow **←** undoes the latest batch, restoring each affected item's previous color and any saved sidebar details removed by a clear. The right arrow **→** redoes the items that were actually undone. Both skip items edited since the previous step. Applying another batch replaces this history, which is kept while the overview stays open.
 
 When a color feature is enabled, the extension fills in missing names and matching ChatGPT paths as its colored items appear in the sidebar. The overview shows how many saved titles are still pending. While searching, it also indicates whether pending titles are within the current color and type filters. Expand ChatGPT's history or a Project to load older items. Selecting a color records the current name when available. The overview uses browser-local storage, and sidebar names and paths are excluded from settings exports. Resetting a row's color also removes it from the overview.
 

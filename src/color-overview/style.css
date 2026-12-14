@@ -34,6 +34,8 @@
 .row-actions .control { padding: 4px 8px; }
 .row-actions .control:last-child { border-color: transparent; color: var(--muted); }
 .manage-feedback { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.history-controls:not([hidden]) { display: inline-flex; gap: 4px; }
+.history-controls .control { width: 34px; height: 30px; padding: 0; font-size: 17px; line-height: 1; }
 .title-sync-note { padding: 8px 12px; border-radius: 10px; background: var(--hover); }
 .title-sync-note strong { display: block; font-weight: 600; color: var(--ink); }
 .title-sync-note span:not([hidden]) { display: block; }

@@ -30,7 +30,10 @@
       </p>
       <div class="manage-feedback">
         <p id="manage-status" role="status" tabindex="-1"></p>
-        <button id="batch-undo" class="control" type="button" aria-label="撤销上一次批量操作" hidden>撤销</button>
+        <div id="batch-history" class="history-controls" role="group" aria-label="批量操作记录" hidden>
+          <button id="batch-undo" class="control" type="button" title="撤销批量操作" aria-label="撤销批量操作" disabled>←</button>
+          <button id="batch-redo" class="control" type="button" title="重做批量操作" aria-label="重做批量操作" disabled>→</button>
+        </div>
       </div>
       <div id="batch-controls" role="group" aria-label="批量管理" hidden>
         <label><input id="select-visible" type="checkbox" />全选当前结果</label>
