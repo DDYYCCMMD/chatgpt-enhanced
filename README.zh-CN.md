@@ -9,11 +9,11 @@
 <p align="center">一款独立开发的 Google Chrome 扩展，帮你整理 ChatGPT 聊天、定位提问、收藏重要讨论。</p>
 
 <p align="center">
-  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · 源码版本 0.4.0
+  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 发布说明</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases"><strong>前往 GitHub Releases 下载</strong></a> ·
+  <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/download/v0.4.0/chatgpt-enhanced-v0.4.0.zip"><strong>下载 v0.4.0 正式版（ZIP）</strong></a> ·
   <a href="#安装">安装</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="PRIVACY.zh-CN.md">隐私说明</a> ·
@@ -37,10 +37,10 @@
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases) 的「Assets」中找到 `chatgpt-enhanced-vX.Y.Z.zip`。解压后，把 `dist/` 文件夹放在方便长期保留的位置。使用这个包无需安装 Node.js。
+[下载 chatgpt-enhanced-v0.4.0.zip](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/download/v0.4.0/chatgpt-enhanced-v0.4.0.zip) 并解压，将 `dist/` 文件夹保存在固定位置。使用此安装包无需安装 Node.js。
 
 <details>
-<summary>还没有发布安装包，或下载的是「Source code (zip)」？点此查看源码构建步骤</summary>
+<summary>如果下载的是「Source code (zip)」，点此查看源码构建步骤</summary>
 
 解压源码或克隆仓库。准备好 Node.js 22.18+ 和 npm，在项目根目录运行以下命令生成 `dist/`。
 

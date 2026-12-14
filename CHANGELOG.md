@@ -4,7 +4,7 @@
 
 Dates below mark source milestones. See [GitHub Releases](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases) for published packages.
 
-## 0.4.0 · Unreleased
+## [0.4.0](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0) · 2026-12-15
 
 ### Added
 

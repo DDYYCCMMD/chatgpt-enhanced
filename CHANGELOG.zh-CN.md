@@ -4,7 +4,7 @@
 
 以下日期对应源码中的开发节点。已发布的安装包以 [GitHub Releases](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases) 为准。
 
-## 0.4.0 · 尚未发布
+## [0.4.0](https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0) · 2026-12-15
 
 ### 新增
 
