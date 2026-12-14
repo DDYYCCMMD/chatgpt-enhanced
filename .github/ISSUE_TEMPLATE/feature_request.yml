@@ -1,0 +1,36 @@
+name: Feature request / 功能建议
+description: Suggest a new feature or an improvement. / 提出新功能或现有功能的改进建议。
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing requests](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues?q=is%3Aissue+label%3Aenhancement) first. English and Chinese are welcome.
+
+        **Requests are public.** Use fictional examples and omit chat content, titles, private links, IDs and backup files.
+
+        请先[搜索已有建议](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues?q=is%3Aissue+label%3Aenhancement)，可用中文或英文填写。**建议公开可见**，请使用虚构示例，避免分享聊天内容、标题、私人链接、标识符或备份文件。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / 你想完成什么？
+      description: What gets in the way today? / 目前在哪一步遇到困难？
+      placeholder: |
+        I want to find a starred question but only remember the project.
+        我想找一条收藏过的问题，但只记得它属于哪个项目。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Suggested behavior / 期望的使用方式
+      description: Describe one action and the result you expect. / 举例说明你想怎样操作、看到什么结果。
+      placeholder: |
+        In Question bookmarks, select a project to see only its starred questions.
+        在问题书签库选择一个项目，只显示该项目中收藏的问题。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives (optional) / 现有做法或替代方案（可选）

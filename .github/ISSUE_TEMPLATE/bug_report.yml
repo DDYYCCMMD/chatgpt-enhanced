@@ -1,0 +1,74 @@
+name: Bug report / 报告问题
+description: Report unexpected behavior in ChatGPT Enhanced. / 反馈扩展使用中遇到的问题。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) first. You can write in English or Chinese.
+
+        **Reports are public.** Use sample data. Remove names, chat titles, messages, links and IDs from text and screenshots. Keep backup files private.
+
+        请先[搜索已有问题](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues)，可用中文或英文填写。**反馈公开可见**，请使用示例数据，遮盖文字和截图中的姓名、聊天标题、消息、链接和标识符。请勿上传备份文件。
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected feature / 相关功能
+      options:
+        - Installation or update / 安装或更新
+        - Popup or language / 弹窗或语言
+        - Project Colors / 项目上色
+        - Chat Colors / 聊天上色
+        - Codex Cloud Colors / Codex 云端上色
+        - Color filters, favorites or bulk edits / 颜色筛选、收藏或批量管理
+        - Chat Navigation or history scans / 问题导航或历史扫描
+        - Question bookmarks / 问题书签
+        - Backup or restore / 备份或恢复
+        - Other or unsure / 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Extension version / 扩展版本
+      description: Check the popup or the ZIP filename. / 查看弹窗或安装包文件名。
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Chrome version and OS / Chrome 版本与操作系统
+      placeholder: "Chrome 140, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include relevant switches and how often it happens. / 请说明相关开关状态和出现频率。
+      placeholder: |
+        1. Enable Chat Colors. / 开启聊天上色。
+        2. Right-click a chat in a project. / 右键点击项目内的聊天。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result / 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result / 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Page diagnostics (optional) / 页面诊断（可选）
+      description: |
+        On the affected tab, open the extension popup → Page diagnostics → Check current page. Share only relevant status lines or counts.
+
+        在出问题的标签页打开扩展弹窗 → 页面诊断 → 检查当前页。只需提供相关状态或数量。
