@@ -139,6 +139,8 @@ npm run build
 git diff --check
 ```
 
+在 macOS 或 Linux 上安装好 `zip` 后，运行 `npm run package` 会在 `artifacts/release/` 生成包含 `dist/` 的安装包和 SHA-256 校验文件。查看[构建与发布流程](docs/releasing.md)。
+
 自动化测试使用本地样例。真实网站上的侧边栏和问题导航还需按[手动验收清单](docs/verification.md)单独验证。
 
 [项目架构](docs/architecture.md) · [排查流程](docs/debugging-workflow.md) · [导航验收](docs/navigation-acceptance.md) · [测试版验收记录](docs/beta-verification.zh-CN.md) · [安装与反馈模板](docs/beta-testing.zh-CN.md)

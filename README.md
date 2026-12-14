@@ -139,6 +139,8 @@ npm run build
 git diff --check
 ```
 
+On macOS or Linux with `zip` installed, run `npm run package` to create a ZIP containing `dist/` and a separate SHA-256 checksum in `artifacts/release/`. See the [release workflow](docs/releasing.md).
+
 The tests use local fixtures. Check real sidebar and navigation behavior separately with the [manual checklist](docs/verification.md).
 
 [Architecture](docs/architecture.md) · [Debugging workflow](docs/debugging-workflow.md) · [Navigation acceptance](docs/navigation-acceptance.md) · [Beta test notes in Chinese](docs/beta-verification.zh-CN.md)
