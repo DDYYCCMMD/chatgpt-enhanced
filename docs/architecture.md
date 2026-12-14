@@ -1,4 +1,4 @@
-# V0.3.1 architecture
+# Extension architecture
 
 ## Existing runtime and settings
 
@@ -6,7 +6,7 @@ The MV3 manifest targets `https://chatgpt.com/*` with a single classic `content.
 
 The existing content entry subscribes to settings and applies them to the feature controller. `pagehide` disposes active features/subscriptions and `pageshow` resumes after back/forward caching. The popup renders the manifest version and uses the existing settings-driven toggle logic. Each feature remains independently enableable through the same synchronous setup/cleanup contract.
 
-Boolean keys are `settings.v1.projectColors`, `settings.v1.chatColors`, and `settings.v1.chatNavigation`. Defaults remain off; old saved settings are unchanged. A missing Chat Colors value defaults to off. Chat Navigation now implements its existing independent feature contract; stored toggle keys and defaults are unchanged.
+The four feature switches use `settings.v1.projectColors`, `settings.v1.chatColors`, `settings.v1.codexCloudColors` and `settings.v1.chatNavigation`. Each defaults to off when its key is absent. Updates preserve existing choices.
 
 ## Diagnosis boundary
 
@@ -146,7 +146,7 @@ During seeks, controls remain usable. Requests capture the clicked snapshot, can
 
 At a local native top, a quiet height/key signature does not prove earlier history has loaded. If all mounted known questions come after the requested entry, a seek keeps requesting older history within its overall budget instead of prematurely traversing down. Scans retain their separate top-settling bound. The readiness observer and any pending frame are cleaned on completion and synchronously on disposal.
 
-Question previews remain in page memory by default. An independent, off-by-default local-backup setting permits bounded question previews, identifiers and position hints in chrome.storage.local; the user explicitly opted to add this capability. Assistant bodies, full extracted search text, queries and collapse state are not backed up. No conversation text is emitted in extension messages, logged or sent over a network. Extraction is bounded to 2,048 code units; previews/tooltips are bounded further. Package/lockfile/manifest are aligned at 0.3.1; no dependency or permission is added.
+Question previews remain in page memory by default. An independent, off-by-default local-backup setting permits bounded question previews, identifiers and position hints in chrome.storage.local; the user explicitly opted to add this capability. Assistant bodies, full extracted search text, queries and collapse state are not backed up. No conversation text is emitted in extension messages, logged or sent over a network. Extraction is bounded to 2,048 code units; previews/tooltips are bounded further.
 
 Disabling disconnects content/shell/layout/theme/resize/intersection observers, removes route/resize/focus/theme/transition listeners, clears timers/animation frames and the preview-dismiss timer, empties the panel/search, drops strong question references and resets WeakMaps. Sidebar Colors retains its independent subscriptions and UI. Existing global content pagehide/pageshow handling continues to own feature teardown/resume.
 

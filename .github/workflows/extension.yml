@@ -34,6 +34,13 @@ jobs:
         run: |
           sha256sum --check --strict *.sha256
           unzip -tq *.zip
+      - name: Include release notes when available
+        run: |
+          version=$(node -p "require('./package.json').version")
+          notes="docs/releases/v$version.md"
+          if [[ -s "$notes" ]]; then
+            cp "$notes" artifacts/release/notes.md
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chrome-extension
@@ -59,7 +66,10 @@ jobs:
         run: |
           file="chatgpt-enhanced-$TAG.zip"
           sha256sum --check --strict "$file.sha256"
+          notes=(--generate-notes --notes "Download $file, extract it and load the dist folder in Chrome. See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install).")
+          if [[ -s notes.md ]]; then
+            notes=(--notes-file notes.md)
+          fi
           gh release create "$TAG" "$file" "$file.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "ChatGPT Enhanced $TAG" \
-            --notes "Download $file, extract it and load the dist folder in Chrome. See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install)." \
-            --generate-notes
+            "${notes[@]}"

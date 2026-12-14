@@ -9,7 +9,7 @@
 <p align="center">An independent extension for Google Chrome that helps you organize chats and return to earlier questions on ChatGPT.</p>
 
 <p align="center">
-  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · Source version 0.3.1
+  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · Source version 0.4.0
 </p>
 
 <p align="center">

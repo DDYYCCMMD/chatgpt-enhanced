@@ -9,7 +9,7 @@
 <p align="center">一款独立开发的 Google Chrome 扩展，帮你整理 ChatGPT 聊天、定位提问、收藏重要讨论。</p>
 
 <p align="center">
-  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · 源码版本 0.3.1
+  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · 源码版本 0.4.0
 </p>
 
 <p align="center">
