@@ -32,13 +32,13 @@ If Chrome blocks pasting, you can instead read the selected element and its ance
 
 The Console's “Don't paste code…” message is Chrome's [self-XSS protection](https://developer.chrome.com/blog/self-xss); it is not evidence that the snippet ran. An inline-script CSP violation is a separate blocked execution and needs its source link/stack to attribute. This extension and the diagnostic do not inject script tags, use inline event-handler attributes, or change CSP. Do not disable CSP for this extension. See [Chrome content-script isolation](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) and [script-src documentation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src).
 
-To check registration without console code, open DevTools **Sources → Content scripts → ChatGPT Enhanced**, and verify `content.js` appears. Also inspect errors on the extension card at `chrome://extensions`. In the popup, verify version `0.4.0` and that the relevant feature toggle is on.
+To check registration without console code, open DevTools **Sources → Content scripts → ChatGPT Enhanced**, and verify `content.js` appears. Also inspect errors on the extension card at `chrome://extensions`. In the popup, verify the version matches `public/manifest.json` and that the relevant feature toggle is on.
 
 ## Manual Chrome testing
 
 Use ordinary secondary click for all color-menu tests below: on a Mac trackpad, use a two-finger secondary click; with a mouse, use its right button. No Option, Shift, or other modifier is required. Reload the extension and refresh ChatGPT after updating so an older modifier-based script is not left running. Verify that native three-dot controls and unrelated page areas keep their existing menus.
 
-1. Build, reload the unpacked extension, and refresh ChatGPT. Verify popup version `0.4.0`, four independent toggles, and retained V0.2 settings.
+1. Build, reload the unpacked extension, and refresh ChatGPT. Verify the expected popup version, four independent toggles, and retained V0.2 settings.
 2. Enable Project Colors alone. Right-click actual project label text, its header button, and surrounding row padding. Test the presets, choose a custom HEX color, and refresh to confirm it persists. Test Cancel and Reset. Enable the corresponding feature before repeating the custom-color flow for a Chat and a Codex Cloud conversation. Try duplicate Project names and renaming. Colors must follow IDs. Confirm three-dot controls and ordinary chats keep native behavior.
 3. Disable Project Colors, enable Chat Colors. Color two ordinary chats with the same title differently. Color a rendered conversation nested in a Project; the conversation ID must keep its color when rendered as a normal history entry. Confirm Project headers keep native behavior.
 4. Enable both. Alternate between Project and Chat menus; only one menu should be present. Reset one item and verify all others remain colored. Test cross-tab changes, including reset.
@@ -51,7 +51,7 @@ Live signed-in verification of a 17-question conversation, with remaining limits
 
 ## Manual Chat Navigation checklist
 
-1. Verify `0.4.0` in the popup and enable Chat Navigation on a long signed-in conversation with a wide viewport. Confirm a frameless tick rail appears between the native sidebar and message column and above the composer. Hover/focus ticks to preview; test Escape and pointer-leave dismissal. Expand using the top button; the rail/list should stay in the gutter without covering sidebar, messages or composer. Tick previews may temporarily overlay messages within the viewport while hovered.
+1. Verify the expected version in the popup and enable Chat Navigation on a long signed-in conversation with a wide viewport. Confirm a frameless tick rail appears between the native sidebar and message column and above the composer. Hover/focus ticks to preview; test Escape and pointer-leave dismissal. Expand using the top button; the rail/list should stay in the gutter without covering sidebar, messages or composer. Tick previews may temporarily overlay messages within the viewport while hovered.
 2. Compare list order with rendered user turns, including two identical prompts. Confirm assistant answers, hidden templates, unsent composer text, and other conversations do not appear.
 3. Test multiline/code prompts, long Unicode text, image/attachment-only messages, and edited prompts. Confirm readable previews, generic attachment labels, and bounded tooltips.
 4. Search with different letter cases, clear the search, and verify original order/numbers. Test a query with angle brackets; no HTML should execute.

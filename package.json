@@ -12,6 +12,8 @@
     "build": "npm run typecheck && node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "release:prepare": "node --experimental-strip-types scripts/release.ts prepare",
+    "release:pr": "bash scripts/release-pr.sh",
     "package": "npm run build && node --experimental-strip-types scripts/package.ts"
   },
   "devDependencies": {

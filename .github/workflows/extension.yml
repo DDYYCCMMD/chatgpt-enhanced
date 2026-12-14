@@ -2,6 +2,7 @@ name: Extension
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: ['**']
     tags: ['v*.*.*']
@@ -12,22 +13,40 @@ permissions:
 
 jobs:
   check:
-    if: github.event.deleted != true
+    if: >-
+      github.event.deleted != true &&
+      (github.event.action != 'closed' ||
+       (github.event.pull_request.merged == true && github.base_ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'release/')))
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
+      - name: Validate release metadata
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" == release/* ]]; then
+            TAG=$(node --experimental-strip-types scripts/release.ts check "$GITHUB_HEAD_REF")
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm test
       - name: Type-check, build and package
         env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: npm run package
       - name: Verify archive
         working-directory: artifacts/release
@@ -50,7 +69,14 @@ jobs:
 
   release:
     needs: check
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created == true
+    if: >-
+      needs.check.outputs.tag != '' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag' && github.event.created == true) ||
+       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+        github.event.pull_request.merged == true && github.base_ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'release/')))
+    concurrency: publish-${{ needs.check.outputs.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,10 +88,30 @@ jobs:
       - name: Publish the checked ZIP and checksum
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
+          TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
         run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           file="chatgpt-enhanced-$TAG.zip"
           sha256sum --check --strict "$file.sha256"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ -s notes.md ]]
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+            if ! grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$TARGET"
+            fi
+          fi
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq '.sha')
+          if [[ "$actual" != "$TARGET" ]]; then
+            echo "::error::Tag $TAG does not point to the tested commit"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > release.json; then
+            jq -e '.isDraft == false' release.json
+            echo "Release $TAG already exists"
+            exit 0
+          fi
           notes=(--generate-notes --notes "Download $file, extract it and load the dist folder in Chrome. See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install).")
           if [[ -s notes.md ]]; then
             notes=(--notes-file notes.md)
