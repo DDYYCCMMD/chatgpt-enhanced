@@ -5,7 +5,7 @@
 ## 安装
 
 1. 解压 ZIP，记住内层 `dist` 文件夹的位置。这个文件夹里应有 `manifest.json`。
-2. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择 `dist`。
+2. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，点击 **Load unpacked**（「加载未打包的扩展程序」或「加载已解压的扩展程序」），选择 `dist`。
 3. 在 Chrome 工具栏的扩展菜单中打开 **ChatGPT Enhanced**。如果经常使用，可以把它固定到工具栏。
 4. 打开或刷新 [ChatGPT](https://chatgpt.com/)。按需开启 **Project Colors**、**Chat Colors**、**Codex Cloud Colors** 和 **Chat Navigation**。四项功能初次安装时默认关闭。
 
