@@ -295,6 +295,44 @@ test('title search combines with color and type filters while storage changes up
   assert.deepEqual(reads, [null]);
 });
 
+test('pending title status shows a total and warns only when the search scope includes pending titles', async (t) => {
+  const storage = mockChromeStorage({ [projectKey]: 'red', [chatKey]: 'blue', [codexKey]: 'red',
+    [detailsKey(codexKey)]: { title: 'Known Codex task' } });
+  const overview = new JSDOM(html);
+  const { document } = overview.window;
+  const close = bindColorOverview(document);
+  t.after(() => { close(); overview.window.close(); });
+  const note = document.getElementById('title-sync-note')!;
+  const count = document.getElementById('title-sync-count')!;
+  const impact = document.getElementById('title-sync-impact')!;
+  const search = document.querySelector<HTMLInputElement>('#item-search')!;
+  const kind = document.querySelector<HTMLSelectElement>('#item-kind')!;
+  const filter = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('#colors button')].find((b) => b.textContent === name)!.click();
+  await tick();
+  assert.equal(note.hidden, false);
+  assert.match(count.textContent!, /2 项待同步标题/);
+  assert.equal(impact.hidden, true);
+
+  search.value = '新标题';
+  search.dispatchEvent(new overview.window.Event('input'));
+  assert.equal(impact.hidden, false);
+  assert.match(impact.textContent!, /这些条目暂时无法按标题匹配/);
+  kind.value = 'chat';
+  kind.dispatchEvent(new overview.window.Event('change'));
+  assert.match(impact.textContent!, /当前筛选范围内有 1 项/);
+  filter('Red');
+  assert.equal(impact.hidden, true);
+  assert.match(count.textContent!, /2 项待同步标题/);
+
+  filter('全部');
+  await storage.local.set({ [detailsKey(chatKey)]: { title: '新标题' } });
+  assert.match(document.querySelector('#results a')!.textContent!, /新标题/);
+  assert.match(count.textContent!, /1 项待同步标题/);
+  assert.equal(impact.hidden, true);
+  await storage.local.remove(projectKey);
+  assert.equal(note.hidden, true);
+});
+
 test('initial overview snapshot applies changes that arrived during the storage read', async (t) => {
   const original = { [chatKey]: 'green', [detailsKey(chatKey)]: { title: 'Old chat' }, [projectKey]: 'yellow' };
   const storage = mockChromeStorage(original);

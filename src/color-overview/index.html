@@ -23,7 +23,11 @@
       </div>
       <div id="colors" role="group" aria-label="按颜色筛选" hidden></div>
       <p id="status" role="status">正在读取本机标色记录…</p>
-      <p id="title-sync-note" hidden>ChatGPT 侧边栏显示条目后会自动补齐标题。可展开更多聊天或项目来显示较早的条目。</p>
+      <p id="title-sync-note" class="title-sync-note" role="status" hidden>
+        <strong id="title-sync-count"></strong>
+        <span id="title-sync-impact" hidden></span>
+        <span>在 ChatGPT 侧边栏展开更多聊天或项目，条目显示后会自动补齐标题。</span>
+      </p>
       <div class="manage-feedback">
         <p id="manage-status" role="status" tabindex="-1"></p>
         <button id="batch-undo" class="control" type="button" aria-label="撤销上一次批量操作" hidden>撤销</button>

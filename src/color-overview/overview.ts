@@ -14,12 +14,15 @@ export function bindColorOverview(document: Document): () => void {
   const results = document.getElementById('results')!;
   const status = document.getElementById('status')!;
   const titleSyncNote = document.getElementById('title-sync-note')!;
+  const titleSyncCount = document.getElementById('title-sync-count')!;
+  const titleSyncImpact = document.getElementById('title-sync-impact')!;
   const buttons = new Map<HexColor | null, HTMLButtonElement>();
   const controller = new document.defaultView!.AbortController();
   let snapshot: ColorOverviewSnapshot = { groups: [], favorites: [] };
   let visible: readonly ColoredItem[] = [];
   let selected: HexColor | null = null;
   let hasItems = false;
+  let pendingTitles = 0;
   const management = bindColorManagement(document, () => snapshot.favorites, () => renderResults(true));
 
   function swatch(color: HexColor): HTMLSpanElement {
@@ -52,16 +55,20 @@ export function bindColorOverview(document: Document): () => void {
 
   function renderResults(force = false): void {
     const terms = normalizeTitle(search.value).trim().split(/\s+/u).filter(Boolean);
-    let missingTitle = false;
+    let inScope = 0;
     const matching = snapshot.groups.filter((group) => !kind.value || kind.value === group.kind)
       .map(({ label, items }) => ({ label, items: items.filter((item) => {
         if (selected && selected !== item.color) return false;
-        missingTitle ||= item.missingTitle;
+        if (item.missingTitle) inScope++;
         return terms.every((term) => item.searchTitle.includes(term));
       }) }));
     const next = matching.flatMap(({ items }) => items);
     management.updateVisible(next, hasItems);
-    titleSyncNote.hidden = !missingTitle;
+    titleSyncNote.hidden = pendingTitles === 0;
+    const impact = terms.length && inScope ? (inScope === pendingTitles ? '这些条目暂时无法按标题匹配。'
+      : `当前筛选范围内有 ${inScope} 项暂时无法按标题匹配。`) : '';
+    if (titleSyncImpact.textContent !== impact) titleSyncImpact.textContent = impact;
+    titleSyncImpact.hidden = !impact;
     const summary = next.length ? `${next.length} 个条目` : hasItems ? '没有符合当前搜索和筛选条件的条目。'
       : '还没有标色条目。在 ChatGPT 侧边栏右键选色后，条目会显示在这里。';
     if (status.textContent !== summary) status.textContent = summary;
@@ -89,7 +96,16 @@ export function bindColorOverview(document: Document): () => void {
 
   function render(state: ColorOverviewSnapshot): void {
     snapshot = state;
-    const available = new Set(state.groups.flatMap(({ items }) => items.map(({ color }) => color)));
+    const available = new Set<HexColor>();
+    pendingTitles = 0;
+    for (const { items } of state.groups) {
+      for (const item of items) {
+        available.add(item.color);
+        if (item.missingTitle) pendingTitles++;
+      }
+    }
+    const syncSummary = `还有 ${pendingTitles} 项待同步标题。`;
+    if (titleSyncCount.textContent !== syncSummary) titleSyncCount.textContent = syncSummary;
     hasItems = available.size > 0;
     filters.hidden = colors.hidden = !hasItems;
     if (selected && !available.has(selected)) selected = null;
