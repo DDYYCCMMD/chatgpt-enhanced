@@ -37,4 +37,4 @@ Changing chats, refreshing or disabling navigation clears the active in-memory l
 
 ## Questions and changes
 
-Review the [changelog](CHANGELOG.md) for changes. For privacy questions, [open an issue](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) with a general description. Omit private text, IDs, screenshots containing chats and exported files.
+Review the [changelog](CHANGELOG.md) for changes. Report suspected data leaks privately using the [security policy](SECURITY.md). For general privacy questions, [open an issue](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues). Omit private text, IDs, screenshots containing chats and exported files.

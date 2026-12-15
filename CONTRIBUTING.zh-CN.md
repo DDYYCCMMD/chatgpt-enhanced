@@ -6,6 +6,8 @@
 
 ## 报告问题或提出建议
 
+如果怀疑存在安全漏洞，请按[安全政策](SECURITY.zh-CN.md)私下报告。请勿将漏洞细节写入公开 Issue、PR 或测试样例。
+
 先[搜索已有 Issue](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues)。如果已有相同反馈，可以直接在原讨论中补充信息。
 
 - [报告问题](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=bug_report.yml)时，请写明扩展版本、Chrome 版本、操作系统、相关开关、复现步骤、预期和实际结果。遇到页面问题，可在出问题的标签页打开扩展弹窗，点击「页面诊断 → 检查当前页」，只需提供相关状态或数量。

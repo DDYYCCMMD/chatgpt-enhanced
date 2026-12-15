@@ -37,4 +37,4 @@ ChatGPT Enhanced 在浏览器内处理数据。扩展没有后台服务、分析
 
 ## 咨询与变更
 
-可在[更新日志](CHANGELOG.zh-CN.md)查看变更。如有隐私疑问，请在 [GitHub Issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) 概述问题。请勿附上私人文字、标识、包含聊天的截图或导出文件。
+可在[更新日志](CHANGELOG.zh-CN.md)查看变更。疑似数据泄露请按[安全政策](SECURITY.zh-CN.md)私下报告。一般隐私疑问可在 [GitHub Issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) 概述。请勿附上私人文字、标识、包含聊天的截图或导出文件。
