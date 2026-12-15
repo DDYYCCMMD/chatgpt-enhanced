@@ -131,6 +131,8 @@ ChatGPT 可能只加载长对话的一部分，扫描也可能漏掉早期问题
 
 ## 开发与测试
 
+如何创建分支、在本地测试和提交 PR，请查看[贡献指南](CONTRIBUTING.zh-CN.md)。
+
 扩展使用 Manifest V3、TypeScript、CSS 和 Vite。内容脚本只在 [chatgpt.com](https://chatgpt.com/) 运行，清单仅申请 `storage` 权限。
 
 `npm run dev` 会监听两项 Vite 构建并写入 `dist/`。等两项构建都完成后，重新加载扩展并刷新 ChatGPT。正式构建前先停止监听。
