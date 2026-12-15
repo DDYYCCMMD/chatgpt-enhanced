@@ -18,7 +18,7 @@
     "package": "npm run build && node --experimental-strip-types scripts/package.ts"
   },
   "devDependencies": {
-    "@types/chrome": "^0.1.30",
+    "@types/chrome": "^0.3.10",
     "@types/jsdom": "^21.1.7",
     "@types/node": "^22.19.0",
     "jsdom": "^26.1.0",
