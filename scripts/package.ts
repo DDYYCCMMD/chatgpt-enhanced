@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import { JSDOM } from 'jsdom';
+import { noticeFiles } from './notices.ts';
 
 export function releaseName(version: string, lockVersion: string, manifestVersion: string, tag?: string) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || version !== lockVersion || version !== manifestVersion) {
@@ -24,7 +25,8 @@ export function packageFiles(root: string, manifest: chrome.runtime.ManifestV3) 
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const name = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/');
-    if (!entry.isFile() || !allowed.some(pattern => pattern.test(name))) {
+    const expected = noticeFiles.some(file => file === name) || allowed.some(pattern => pattern.test(name));
+    if (!entry.isFile() || !expected) {
       throw new Error(`Unexpected build output: ${name}`);
     }
     files.add(name);
@@ -44,6 +46,12 @@ export function packageFiles(root: string, manifest: chrome.runtime.ManifestV3) 
   for (const icons of [manifest.icons, manifest.action?.default_icon]) {
     if (typeof icons === 'string') required(icons);
     else for (const icon of Object.values(icons ?? {})) required(icon);
+  }
+  for (const name of noticeFiles) {
+    required(name);
+    if (!readFileSync(join(root, name)).equals(readFileSync(join(import.meta.dirname, '..', name)))) {
+      throw new Error(`Stale release notice: ${name}`);
+    }
   }
   for (const page of ['popup', 'bookmarks', 'color-overview']) {
     const path = `src/${page}/index.html`;

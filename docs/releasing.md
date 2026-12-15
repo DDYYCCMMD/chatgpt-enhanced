@@ -43,6 +43,8 @@ RELEASE_TAG=v0.5.0 npm run package
 
 Packaging runs the type check and both Vite builds, validates extension files and writes the ZIP and checksum under `artifacts/release/`. A failed build can leave an older archive on disk. Verify the named checksum with `shasum -a 256 -c chatgpt-enhanced-v0.5.0.zip.sha256` from that folder. Extract into an empty directory and load `dist/` in Chrome. Run the [manual checks](verification.md) for fresh installation and update over an existing installation.
 
+Review [third-party notices](../THIRD_PARTY_NOTICES.md) when bundled code or assets change. The build copies that file and the [MIT License](../LICENSE) into `dist/`. Packaging rejects missing, empty or outdated copies.
+
 The [workflow](../.github/workflows/extension.yml) checks release branch names against the package version, previous version, README links, changelogs and notes. Use a merge commit or squash merge so the first parent of the final commit is the previous main revision. Re-check the release scope if other changes land on main during review.
 
 ## Publication and recovery
