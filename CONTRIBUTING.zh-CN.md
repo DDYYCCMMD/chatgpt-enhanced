@@ -71,6 +71,8 @@ git diff --check
 
 ## 提交 Pull Request
 
+请确认你有权按本项目的 [MIT 许可证](LICENSE)提交原创贡献。引入第三方代码或素材时，请在 PR 中注明来源和许可证，保留必要声明。若这些内容随扩展一起分发，请同步更新[第三方许可声明](THIRD_PARTY_NOTICES.md)。
+
 1. 用 `git status` 核对改动，只暂存本次要提交的文件，再运行 `git diff --cached` 和 `git diff --cached --check`。请勿提交 `dist/` 和 `artifacts/`。
 2. 提交信息遵循 Conventional Commits，用一句话说明改动，例如 `fix: preserve the sidebar actions menu`。使用 `git push -u origin HEAD` 推送当前分支。
 3. 向 `DDYYCCMMD/chatgpt-enhanced` 的 `main` 分支提交草稿 PR。按 [PR 模板](.github/pull_request_template.md)说明改动、关联 Issue、检查结果和未验证场景。涉及权限变更或数据迁移时请明确说明。

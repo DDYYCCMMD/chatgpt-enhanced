@@ -9,7 +9,7 @@
 <p align="center">一款独立开发的 Google Chrome 扩展，帮你整理 ChatGPT 聊天、定位提问、收藏重要讨论。</p>
 
 <p align="center">
-  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 发布说明</a>
+  <strong>桌面版 Chrome 111+</strong> · 数据保存在本机 · 无需 API 密钥 · <a href="LICENSE"><code>MIT 许可证</code></a> · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 发布说明</a>
 </p>
 
 <p align="center">
@@ -150,4 +150,8 @@ git diff --check
 
 [项目架构](docs/architecture.md) · [排查流程](docs/debugging-workflow.md) · [导航验收](docs/navigation-acceptance.md) · [测试版验收记录](docs/beta-verification.zh-CN.md) · [安装与反馈模板](docs/beta-testing.zh-CN.md)
 
-本项目由第三方独立开发，与 Google 和 OpenAI 无隶属关系。
+## 许可与品牌
+
+本项目采用 [MIT 许可证](LICENSE)，允许使用、修改和分发，也可用于商业用途。复制软件的全部或实质性部分时，须保留版权声明和许可声明。随扩展分发的第三方代码详见[第三方许可声明](THIRD_PARTY_NOTICES.md)。
+
+本项目独立开发，与 Google 和 OpenAI 无隶属关系。许可证不授予任何第三方商标权。发布衍生版本时，建议使用独立的名称和图标，方便用户辨认发布者。

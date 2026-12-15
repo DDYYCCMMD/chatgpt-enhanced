@@ -9,7 +9,7 @@
 <p align="center">An independent extension for Google Chrome that helps you organize chats and return to earlier questions on ChatGPT.</p>
 
 <p align="center">
-  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 release notes</a>
+  <strong>Desktop Chrome 111+</strong> · Local storage · No API key · <a href="LICENSE"><code>MIT License</code></a> · <a href="https://github.com/DDYYCCMMD/chatgpt-enhanced/releases/tag/v0.4.0">v0.4.0 release notes</a>
 </p>
 
 <p align="center">
@@ -150,4 +150,8 @@ The tests use local fixtures. Check real sidebar and navigation behavior separat
 
 [Architecture](docs/architecture.md) · [Debugging workflow](docs/debugging-workflow.md) · [Navigation acceptance](docs/navigation-acceptance.md) · [Beta test notes in Chinese](docs/beta-verification.zh-CN.md)
 
-This independent project is unaffiliated with Google and OpenAI.
+## License and branding
+
+The [MIT License](LICENSE) allows you to use, modify and distribute the project, including commercially. Keep the copyright and permission notices in all copies or substantial portions of the software. See [third-party notices](THIRD_PARTY_NOTICES.md) for code bundled with the extension.
+
+This independent project is unaffiliated with Google and OpenAI. The license grants no rights to third-party trademarks. If you publish a fork, use distinct branding so users can identify the publisher.

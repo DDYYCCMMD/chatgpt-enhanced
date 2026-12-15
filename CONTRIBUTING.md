@@ -71,6 +71,8 @@ For a UI change, follow the relevant [Chrome checks](docs/verification.md). For 
 
 ## Open a pull request
 
+Submit original work you can share under the project's [MIT License](LICENSE). For third-party code or assets, identify the source and license in the PR, preserve required notices and update [third-party notices](THIRD_PARTY_NOTICES.md) for anything bundled with the extension.
+
 1. Review the files with `git status`. Stage only the intended changes, then check `git diff --cached` and `git diff --cached --check`. Keep `dist/` and `artifacts/` out of commits.
 2. Use a Conventional Commit describing the change, such as `fix: preserve the sidebar actions menu`. Push the branch with `git push -u origin HEAD`.
 3. Open a draft PR against `DDYYCCMMD/chatgpt-enhanced` → `main`. Use the [PR template](.github/pull_request_template.md) to explain the change, link related issues, report checks and identify untested cases. Call out permission or data migration changes.
