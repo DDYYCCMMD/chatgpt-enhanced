@@ -6,6 +6,8 @@ You can contribute in English or Simplified Chinese. Reproduction steps, transla
 
 ## Report a problem or suggest a feature
 
+For suspected vulnerabilities, follow the [security policy](SECURITY.md). Keep details out of public issues, pull requests and test fixtures.
+
 [Search existing issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) first. If you find a match, add any new details there.
 
 - [Report a bug](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues/new?template=bug_report.yml) with the extension and Chrome versions, OS, relevant switches, steps, expected result and actual behavior. For page issues, open **Page diagnostics → Check current page** on the affected tab. Relevant status lines or counts are enough.

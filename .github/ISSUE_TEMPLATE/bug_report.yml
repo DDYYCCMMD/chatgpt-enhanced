@@ -5,6 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Security concern?** Follow the [security policy](https://github.com/DDYYCCMMD/chatgpt-enhanced/security/policy) and keep details private.
+        **疑似漏洞或数据泄露？** 请按[安全政策](https://github.com/DDYYCCMMD/chatgpt-enhanced/blob/main/SECURITY.zh-CN.md)私下报告。
+
         Please [search existing issues](https://github.com/DDYYCCMMD/chatgpt-enhanced/issues) first. You can write in English or Chinese.
 
         **Reports are public.** Use sample data. Remove names, chat titles, messages, links and IDs from text and screenshots. Keep backup files private.
