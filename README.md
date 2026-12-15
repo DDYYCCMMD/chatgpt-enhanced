@@ -131,6 +131,8 @@ Still stuck? Open **Page diagnostics → Check current page** on the affected ta
 
 ## Development
 
+See the [contributing guide](CONTRIBUTING.md) for branch setup, local testing and opening a pull request.
+
 Built with Manifest V3, TypeScript, CSS and Vite. The content script runs only on [chatgpt.com](https://chatgpt.com/) and the manifest requests only the `storage` permission.
 
 `npm run dev` watches both Vite builds and writes to `dist/`. Wait for both builds, reload the extension and refresh ChatGPT. Stop the watchers before a production build.
